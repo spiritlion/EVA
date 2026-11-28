@@ -24,4 +24,5 @@ htmlcov/
 
 # MultiTool / tooling data
 .gigatool/
+.pi-workflow/
 .github/SETUP_GITHUB.md

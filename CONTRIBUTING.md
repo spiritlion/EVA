@@ -14,6 +14,22 @@
 2. Только после согласования реализации приступайте к коду.
 3. Пул-реквест ссылается на обсуждённый Issue (см. ниже).
 
+## Метаданные задач
+
+Канонический источник классификации — **поля GitHub Projects «EVA Roadmap»**, а не метки:
+
+| Что | Где задаётся | Значения |
+|---|---|---|
+| Type | Тип issue (GitHub) | Task / Bug / Feature |
+| Component | Поле Projects `Component` | Core / Agent / Contract |
+| Priority | Поле Projects `Priority` | High / Medium / Low |
+| Status | Поле Projects `Status` | Todo / In Progress / Done |
+| Веха | Milestone | Phase 0…4 |
+
+Метки применяются **только для типа**: `bug`, `feature`, `question`, `documentation`, `refactor` (плюс `good first issue`, `help wanted`). Метки `component:*` и `priority:*` не используются — компонент и приоритет ведутся в полях Projects, чтобы фильтры и Roadmap-view работали нативно.
+
+Заголовок Issue: `[Компонент] Краткое описание`, например `[Core] WebSocket-канал для событий`.
+
 ## Ветки
 
 Ветки называют по схеме `<тип>/<компонент>-<краткое_описание>`:
