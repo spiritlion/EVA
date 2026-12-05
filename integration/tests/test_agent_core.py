@@ -1,0 +1,103 @@
+"""Интеграционные тесты: EVA-Agent → EVA-Core.
+
+Поднимают реальный HTTP-сервер Core в процессе и отправляют данные
+клиентом агента — проверка связки по контрактам.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import aiohttp
+from aiohttp import web
+
+from eva.app import REGISTRY_KEY, create_app
+from eva.config import Config
+from eva_agent.client import register, submit_capabilities, submit_telemetry
+from eva_agent.config import AgentConfig
+from eva_agent.metrics import collect_capabilities, collect_telemetry
+
+AGENT_ID = "550e8400-e29b-41d4-a716-446655440001"
+NODE_ID = "550e8400-e29b-41d4-a716-4466554400aa"
+
+SEED_NODE = {
+    "contract_version": "1.0.0",
+    "node_id": NODE_ID,
+    "agent_id": AGENT_ID,
+    "node_name": "integration-node",
+    "status": "online",
+    "registered_at": "2026-12-01T10:00:00Z",
+    "capabilities": {
+        "contract_version": "1.0.0",
+        "agent_id": AGENT_ID,
+        "collected_at": "2026-12-01T10:00:00Z",
+        "platform": {"os": "Test", "architecture": "test"},
+        "cpu": {"logical_cores": 1},
+        "memory": {"total_bytes": 1},
+    },
+}
+
+
+class AgentCoreIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    """Связка агент → Core на реальном HTTP."""
+
+    async def asyncSetUp(self) -> None:
+        self.app = create_app(Config())
+        self.app[REGISTRY_KEY].put_node(dict(SEED_NODE))
+
+        self.runner = web.AppRunner(self.app)
+        await self.runner.setup()
+        self.site = web.TCPSite(self.runner, "127.0.0.1", 0)
+        await self.site.start()
+        port = self.site._server.sockets[0].getsockname()[1]
+
+        self.config = AgentConfig(
+            core_url=f"http://127.0.0.1:{port}",
+            agent_id=AGENT_ID,
+            node_id=NODE_ID,
+        )
+        self.session = aiohttp.ClientSession()
+
+    async def asyncTearDown(self) -> None:
+        await self.session.close()
+        await self.runner.cleanup()
+
+    async def test_capabilities_and_telemetry_roundtrip(self) -> None:
+        capabilities = collect_capabilities(AGENT_ID)
+        caps_result = await submit_capabilities(
+            self.config, self.session, NODE_ID, capabilities
+        )
+        self.assertEqual(caps_result["_http_status"], 204)
+
+        telemetry = collect_telemetry(AGENT_ID, 1)
+        tel_result = await submit_telemetry(
+            self.config, self.session, NODE_ID, telemetry
+        )
+        self.assertEqual(tel_result["_http_status"], 204)
+
+        node = self.app[REGISTRY_KEY].get_node(NODE_ID)
+        self.assertEqual(
+            node["capabilities"]["cpu"]["logical_cores"],
+            capabilities["cpu"]["logical_cores"],
+        )
+        self.assertEqual(node["telemetry"]["sequence_number"], 1)
+        self.assertIsNotNone(node.get("last_seen_at"))
+
+    async def test_telemetry_unknown_node_returns_404(self) -> None:
+        telemetry = collect_telemetry(AGENT_ID, 1)
+        result = await submit_telemetry(
+            self.config,
+            self.session,
+            "00000000-0000-0000-0000-000000000000",
+            telemetry,
+        )
+        self.assertEqual(result["_http_status"], 404)
+
+    async def test_registration_returns_pending_approval(self) -> None:
+        result = await register(self.config, self.session)
+        self.assertEqual(result["_http_status"], 202)
+        self.assertEqual(result["status"], "pending_approval")
+
+
+if __name__ == "__main__":
+    unittest.main()
