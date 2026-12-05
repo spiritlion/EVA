@@ -42,21 +42,30 @@ Core и Agent обмениваются сообщениями строго по 
 
 Детали по каждому модулю — в их README:
 
-- **EVA-Contracts** — каркас протокола реализован: регистрация, capabilities, telemetry, WebSocket-сообщения (соединение/команды/события/heartbeat), общие схемы ошибок, реестр типов событий, политика версионирования, аутентификация. Каталог контрактов и статусов — в [`EVA-Contracts/CONTRACTS.md`](EVA-Contracts/CONTRACTS.md).
-- **EVA-Core** — живой HTTP-сервер: эндпоинт регистрации узла, статус регистрации, информация об узле, приём capabilities и telemetry, in-memory хранилище, Swagger UI. Подробнее — [`EVA-Core/README.md`](EVA-Core/README.md).
-- **EVA-Agent** — каркас: формирование запроса регистрации по контракту и отправка его на Core. Подробнее — [`EVA-Agent/README.md`](EVA-Agent/README.md).
+- **EVA-Contracts** — протокол v1: регистрация, capabilities, telemetry, WebSocket-сообщения (соединение/команды/события/heartbeat), общие ошибки, реестр типов событий, версионирование, аутентификация. Каталог контрактов и статусов — в [`EVA-Contracts/CONTRACTS.md`](EVA-Contracts/CONTRACTS.md).
+- **EVA-Core** — HTTP-сервер: регистрация узла, approve/reject (выдача `node_id`), информация об узле, приём capabilities и telemetry, in-memory хранилище, Swagger UI. Подробнее — [`EVA-Core/README.md`](EVA-Core/README.md).
+- **EVA-Agent** — регистрация с ожиданием одобрения, автоматическое получение `node_id`, сбор и отправка capabilities и телеметрии (CPU, память, диски). Подробнее — [`EVA-Agent/README.md`](EVA-Agent/README.md).
+
+## Документация
+
+- [`ROADMAP.md`](ROADMAP.md) — план разработки и статусы фаз.
+- [`docs/planning/`](docs/planning/) — детальные планы по фазам.
+- [`EVA-Contracts/README.md`](EVA-Contracts/README.md) — хаб контрактов: каталог, события, версионирование, auth, протоколы.
+- [`EVA-Core/README.md`](EVA-Core/README.md) — Core: API и запуск.
+- [`EVA-Agent/README.md`](EVA-Agent/README.md) — агент: метрики и запуск.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — правила участия и работы с задачами.
 
 ## Быстрый старт
 
 Подробности запуска — в README каждого компонента. Кратко:
 
 - **Contracts**: валидация схем и примеров через `tools/validate_*.py`.
-- **Core**: `uv run`/`python -m eva.main` внутри `.venv` проекта — поднимает HTTP-сервер на `127.0.0.1:8080` с Swagger UI на `/swagger`.
-- **Agent**: `python -m eva_agent.main` внутри `.venv` проекта — отправляет запрос регистрации на Core.
+- **Core**: `python -m eva.main` внутри `.venv` проекта — поднимает HTTP-сервер на `127.0.0.1:8080` с Swagger UI на `/swagger`.
+- **Agent**: `python -m eva_agent.main` внутри `.venv` проекта — регистрируется на Core, дожидается одобрения и шлёт capabilities и телеметрию.
 
 ## Стек
 
-- Python 3.13+, aiohttp, aiohttp-swagger3, jsonschema.
+- Python 3.13+, aiohttp, aiohttp-swagger3, jsonschema, psutil.
 - Контракты: JSON Schema (Draft 2020-12).
 - Транспорт: HTTP (запросы), WebSocket (события).
 
