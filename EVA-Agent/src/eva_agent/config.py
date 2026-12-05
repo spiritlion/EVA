@@ -6,19 +6,39 @@ import os
 from dataclasses import dataclass, field
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
 @dataclass(frozen=True)
 class AgentConfig:
     """Настройки запуска EVA-Agent."""
 
     core_url: str = field(
-        default_factory=lambda: os.environ.get("EVA_CORE_URL", "http://127.0.0.1:8080")
+        default_factory=lambda: os.environ.get(
+            "EVA_CORE_URL", "http://127.0.0.1:8080"
+        )
     )
     agent_id: str = field(
         default_factory=lambda: os.environ.get("EVA_AGENT_ID", "")
+    )
+    node_id: str = field(
+        default_factory=lambda: os.environ.get("EVA_NODE_ID", "")
     )
     platform: str = field(
         default_factory=lambda: os.environ.get("EVA_PLATFORM", "windows")
     )
     agent_version: str = field(
         default_factory=lambda: os.environ.get("EVA_AGENT_VERSION", "0.1.0")
+    )
+    telemetry_interval: float = field(
+        default_factory=lambda: float(
+            os.environ.get("EVA_TELEMETRY_INTERVAL", "10")
+        )
+    )
+    telemetry_once: bool = field(
+        default_factory=lambda: _env_bool("EVA_TELEMETRY_ONCE", False)
     )

@@ -8,7 +8,13 @@ version = "0.1.0"
 description = "EVA Agent — представитель устройства в кластере EVA"
 requires-python = ">=3.13"
 dependencies = [
-    "aiohttp>=3.11,<4"
+    "aiohttp>=3.11,<4",
+    "psutil>=6.0,<8"
+]
+
+[project.optional-dependencies]
+test = [
+    "jsonschema[format]>=4.23,<5"
 ]
 
 [project.scripts]
