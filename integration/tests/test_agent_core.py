@@ -13,7 +13,12 @@ from aiohttp import web
 
 from eva.app import REGISTRY_KEY, create_app
 from eva.config import Config
-from eva_agent.client import register, submit_capabilities, submit_telemetry
+from eva_agent.client import (
+    register,
+    registration_status,
+    submit_capabilities,
+    submit_telemetry,
+)
 from eva_agent.config import AgentConfig
 from eva_agent.metrics import collect_capabilities, collect_telemetry
 
@@ -97,6 +102,33 @@ class AgentCoreIntegrationTest(unittest.IsolatedAsyncioTestCase):
         result = await register(self.config, self.session)
         self.assertEqual(result["_http_status"], 202)
         self.assertEqual(result["status"], "pending_approval")
+
+    async def test_approval_flow_grants_node_id(self) -> None:
+        registration = await register(self.config, self.session)
+        self.assertEqual(registration["_http_status"], 202)
+        request_id = registration["request_id"]
+
+        approve_url = (
+            f"{self.config.core_url}/api/v1/nodes/registration-requests/"
+            f"{request_id}/approve"
+        )
+        async with self.session.post(approve_url) as resp:
+            self.assertEqual(resp.status, 200)
+
+        state = await registration_status(
+            self.config, self.session, request_id
+        )
+        self.assertEqual(state["status"], "approved")
+        node_id = state["node_id"]
+
+        capabilities = collect_capabilities(AGENT_ID)
+        result = await submit_capabilities(
+            self.config, self.session, node_id, capabilities
+        )
+        self.assertEqual(result["_http_status"], 204)
+
+        node = self.app[REGISTRY_KEY].get_node(node_id)
+        self.assertEqual(node["agent_id"], AGENT_ID)
 
 
 if __name__ == "__main__":

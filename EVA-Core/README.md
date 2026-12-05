@@ -9,6 +9,7 @@ EVA-Core — «мозг» кластера: принимает подключе�
 - **HTTP-сервер** на базе aiohttp.
 - **Регистрация узла**: `POST /api/v1/nodes/registration-requests` — принимает запрос по контракту, возвращает `pending_approval`.
 - **Статус регистрации**: `GET /api/v1/nodes/registration-requests/{request_id}`.
+- **Решение по регистрации (админ)**: `POST .../{request_id}/approve` (выдаёт `node_id`) и `POST .../{request_id}/reject` (фиксирует причину).
 - **Информация об узле**: `GET /api/v1/nodes/{node_id}`.
 - **Capabilities**: `PUT /api/v1/nodes/{node_id}/capabilities` — обновление статичных возможностей узла.
 - **Telemetry**: `POST /api/v1/nodes/{node_id}/telemetry` — приём динамических показателей.
@@ -70,6 +71,8 @@ python -m venv .venv
 |---|---|---|
 | `POST` | `/api/v1/nodes/registration-requests` | Запросить регистрацию узла |
 | `GET` | `/api/v1/nodes/registration-requests/{request_id}` | Статус запроса регистрации |
+| `POST` | `/api/v1/nodes/registration-requests/{request_id}/approve` | Одобрить регистрацию (выдать `node_id`) |
+| `POST` | `/api/v1/nodes/registration-requests/{request_id}/reject` | Отклонить регистрацию |
 | `GET` | `/api/v1/nodes/{node_id}` | Информация об узле |
 | `PUT` | `/api/v1/nodes/{node_id}/capabilities` | Обновить возможности узла |
 | `POST` | `/api/v1/nodes/{node_id}/telemetry` | Отправить телеметрию узла |
@@ -82,4 +85,4 @@ python -m venv .venv
 
 ## Статус разработки
 
-Реализованы: регистрация, узлы, capabilities, telemetry, Swagger UI. Ожидает реализации: подтверждение регистрации администратором, постоянное хранилище, WebSocket-канал команд и событий, планировщик задач, резервный Core.
+Реализованы: регистрация, approve/reject, узлы, capabilities, telemetry, Swagger UI. Ожидает реализации: постоянное хранилище, аутентификация, WebSocket-канал команд и событий, планировщик задач, резервный Core.

@@ -33,7 +33,29 @@ Possible statuses:
 
 Response: `node-registration-response.schema.json`
 
-## 3. Node Management
+## 3. Registration Decision (Admin)
+
+### Approve Registration
+
+`POST /api/v1/nodes/registration-requests/{request_id}/approve`
+
+Назначение: администратор одобряет запрос; Core выдаёт `node_id`.
+
+Response: `node-registration-response.schema.json` (status `approved`, `node_id`)
+
+### Reject Registration
+
+`POST /api/v1/nodes/registration-requests/{request_id}/reject`
+
+Назначение: администратор отклоняет запрос.
+
+Body (опционально): `{ "reason": "..." }`
+
+Response: `node-registration-response.schema.json` (status `rejected`, `reason`)
+
+Повторное решение по уже обработанному запросу возвращает `409 ALREADY_DECIDED`.
+
+## 4. Node Management
 
 ### Get Node Information
 
@@ -53,7 +75,7 @@ Response: `node-registration-response.schema.json`
 
 Назначение: передать динамические показатели состояния устройства.
 
-## 4. Event Communication
+## 5. Event Communication
 
 ### Get Events
 
@@ -61,7 +83,7 @@ Response: `node-registration-response.schema.json`
 
 Назначение: получить события кластера с возможностью последующей пагинации.
 
-## 5. Error Handling
+## 6. Error Handling
 
 Все ошибки API должны использовать общий формат:
 
@@ -79,21 +101,21 @@ HTTP status codes:
 - `500` — Internal Server Error
 - `503` — Service Unavailable
 
-## 6. Reliability
+## 7. Reliability
 
 - Повторные запросы регистрации не должны создавать дубликаты.
 - Повторная отправка телеметрии должна корректно обрабатываться.
 - Порядок сообщений должен учитываться там, где он имеет значение.
 - Временная недоступность Core не должна приводить к потере всей локальной информации Agent.
 
-## 7. Security
+## 8. Security
 
 - Все удалённые соединения должны использовать TLS.
 - Каждый Agent должен иметь собственную идентичность.
 - Неавторизованные устройства не должны получать доступ к управляющим операциям.
 - Механизм аутентификации и выдачи ключей определяется отдельной спецификацией.
 
-## 8. Compatibility
+## 9. Compatibility
 
 - API использует независимое версионирование.
 - Несовместимые изменения требуют новой версии API.

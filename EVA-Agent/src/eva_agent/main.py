@@ -9,7 +9,12 @@ import uuid
 
 import aiohttp
 
-from eva_agent.client import register, submit_capabilities, submit_telemetry
+from eva_agent.client import (
+    register,
+    registration_status,
+    submit_capabilities,
+    submit_telemetry,
+)
 from eva_agent.config import AgentConfig
 from eva_agent.metrics import collect_capabilities, collect_telemetry
 
@@ -23,6 +28,29 @@ def _resolve_agent_id(config: AgentConfig) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_DNS, socket.gethostname()))
 
 
+async def _await_approval(
+    config: AgentConfig,
+    session: aiohttp.ClientSession,
+    request_id: str,
+) -> str | None:
+    """Опрашивает Core до одобрения; возвращает node_id или None."""
+    print("EVA-Agent: ожидание подтверждения администратором...")
+    while True:
+        await asyncio.sleep(config.registration_poll_interval)
+        state = await registration_status(config, session, request_id)
+        status = state.get("status")
+
+        if status == "approved" and state.get("node_id"):
+            print(f"EVA-Agent: узел одобрен — {state['node_id']}.")
+            return state["node_id"]
+        if status == "rejected":
+            print(
+                "EVA-Agent: регистрация отклонена — "
+                f"{state.get('reason')}."
+            )
+            return None
+
+
 async def _run() -> int:
     config = AgentConfig()
     agent_id = _resolve_agent_id(config)
@@ -33,24 +61,50 @@ async def _run() -> int:
 
         if not node_id:
             response = await register(config, session)
-            status = response.get("_http_status")
+            http_status = response.get("_http_status")
             node_id = response.get("node_id") or ""
             print(
-                f"EVA-Agent: регистрация — HTTP {status}, "
+                f"EVA-Agent: регистрация — HTTP {http_status}, "
                 f"статус: {response.get('status')}."
             )
+
             if not node_id:
-                print("EVA-Agent: узел ожидает подтверждения администратором.")
-                print(
-                    "EVA-Agent: после одобрения задайте EVA_NODE_ID "
-                    "и перезапустите агент."
+                if response.get("status") == "rejected":
+                    print(
+                        "EVA-Agent: регистрация отклонена — "
+                        f"{response.get('reason')}."
+                    )
+                    return 1
+
+                if not config.wait_for_approval:
+                    print(
+                        "EVA-Agent: узел ожидает подтверждения "
+                        "администратором."
+                    )
+                    print(
+                        "EVA-Agent: после одобрения задайте EVA_NODE_ID "
+                        "и перезапустите агент."
+                    )
+                    return 0
+
+                request_id = response.get("request_id")
+                if not request_id:
+                    print("EVA-Agent: Core не вернул request_id.")
+                    return 1
+
+                approved_node_id = await _await_approval(
+                    config, session, request_id
                 )
-                return 0
+                if approved_node_id is None:
+                    return 1
+                node_id = approved_node_id
 
         print(f"EVA-Agent: узел {node_id}.")
 
         capabilities = collect_capabilities(agent_id)
-        result = await submit_capabilities(config, session, node_id, capabilities)
+        result = await submit_capabilities(
+            config, session, node_id, capabilities
+        )
         if result["_http_status"] not in OK_STATUSES:
             print(f"EVA-Agent: не удалось отправить capabilities — {result}")
             return 1
@@ -59,7 +113,9 @@ async def _run() -> int:
         sequence = 1
         while True:
             telemetry = collect_telemetry(agent_id, sequence)
-            result = await submit_telemetry(config, session, node_id, telemetry)
+            result = await submit_telemetry(
+                config, session, node_id, telemetry
+            )
             if result["_http_status"] not in OK_STATUSES:
                 print(
                     f"EVA-Agent: не удалось отправить telemetry "

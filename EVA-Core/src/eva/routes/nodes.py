@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 from aiohttp import web
@@ -20,6 +21,14 @@ def add_node_routes(app: SwaggerDocs) -> None:
     app.add_get(
         "/api/v1/nodes/registration-requests/{request_id}",
         handle_registration_status,
+    )
+    app.add_post(
+        "/api/v1/nodes/registration-requests/{request_id}/approve",
+        handle_registration_approve,
+    )
+    app.add_post(
+        "/api/v1/nodes/registration-requests/{request_id}/reject",
+        handle_registration_reject,
     )
     app.add_get(
         "/api/v1/nodes/{node_id}",
@@ -100,6 +109,7 @@ async def handle_registration_request(request: web.Request) -> web.StreamRespons
     request.app[REGISTRY_KEY].put_request(
         payload["request_id"],
         response,
+        payload,
     )
 
     return web.json_response(response, status=202)
@@ -150,6 +160,150 @@ async def handle_registration_status(
         )
 
     return web.json_response(entry, status=200)
+
+
+async def handle_registration_approve(
+    request: web.Request,
+) -> web.StreamResponse:
+    """Одобряет запрос на регистрацию узла.
+
+    ---
+    tags: [admin]
+    summary: Одобрить запрос на регистрацию узла
+    parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: Узел одобрен, выдан node_id
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationResponse'
+      '404':
+        description: Запрос не найден
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '409':
+        description: Запрос уже обработан
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+    """
+    return await _decide_registration(request, approve=True)
+
+
+async def handle_registration_reject(
+    request: web.Request,
+) -> web.StreamResponse:
+    """Отклоняет запрос на регистрацию узла.
+
+    ---
+    tags: [admin]
+    summary: Отклонить запрос на регистрацию узла
+    parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              reason:
+                type: string
+                maxLength: 512
+    responses:
+      '200':
+        description: Запрос отклонён
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationResponse'
+      '404':
+        description: Запрос не найден
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '409':
+        description: Запрос уже обработан
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+    """
+    return await _decide_registration(request, approve=False)
+
+
+async def _decide_registration(
+    request: web.Request,
+    *,
+    approve: bool,
+) -> web.StreamResponse:
+    """Применяет решение администратора к запросу регистрации."""
+    request_id = request.match_info["request_id"]
+    registry = request.app[REGISTRY_KEY]
+    current = registry.get_request(request_id)
+
+    if current is None:
+        return _error_response(
+            "NOT_FOUND", "Registration request not found.", 404
+        )
+    if current.get("status") != "pending_approval":
+        return _error_response(
+            "ALREADY_DECIDED",
+            "Registration request has already been decided.",
+            409,
+        )
+
+    payload = registry.get_request_payload(request_id) or {}
+    updated = dict(current)
+    updated["issued_at"] = _now()
+
+    if approve:
+        node_id = str(uuid.uuid4())
+        updated["status"] = "approved"
+        updated["node_id"] = node_id
+        updated.pop("reason", None)
+        registry.mark_approved(
+            node_id,
+            updated["agent_id"],
+            payload.get("node_name", "unknown"),
+        )
+    else:
+        updated["status"] = "rejected"
+        updated["reason"] = await _reject_reason(request)
+        updated.pop("node_id", None)
+
+    registry.put_request(request_id, updated, payload)
+    return web.json_response(updated, status=200)
+
+
+async def _reject_reason(request: web.Request) -> str:
+    """Извлекает причину отказа из тела (опционально)."""
+    default = "Rejected by administrator"
+    try:
+        body = await request.json()
+    except Exception:
+        return default
+    if isinstance(body, dict):
+        reason = body.get("reason")
+        if isinstance(reason, str) and reason.strip():
+            return reason.strip()[:512]
+    return default
 
 
 async def handle_node_info(request: web.Request) -> web.StreamResponse:
@@ -258,7 +412,17 @@ async def handle_node_capabilities(request: web.Request) -> web.StreamResponse:
     node = registry.get_node(node_id)
 
     if node is None:
-        return _error_response("NOT_FOUND", "Node not found.", 404)
+        approved = registry.get_approved(node_id)
+        if approved is None:
+            return _error_response("NOT_FOUND", "Node not found.", 404)
+        node = {
+            "contract_version": "1.0.0",
+            "node_id": node_id,
+            "agent_id": approved["agent_id"],
+            "node_name": approved.get("node_name", "unknown"),
+            "status": "online",
+            "registered_at": _now(),
+        }
 
     body = await _handle_body_submission(
         request,

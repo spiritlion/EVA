@@ -14,11 +14,12 @@ Format: MAJOR.MINOR.PATCH
 
 Each contract is versioned independently.
 
-Examples:
+Current versions:
 
 - Node Registration: 1.0.0
-- Node Capabilities: 1.1.0
-- Node Telemetry: 1.0.2
+- Node Capabilities: 1.0.0
+- Node Telemetry: 1.0.0
+- Node Info: 1.0.0
 - Event Envelope: 1.0.0
 
 Updating one contract does not require updating all others.

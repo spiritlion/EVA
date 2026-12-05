@@ -42,3 +42,11 @@ class AgentConfig:
     telemetry_once: bool = field(
         default_factory=lambda: _env_bool("EVA_TELEMETRY_ONCE", False)
     )
+    wait_for_approval: bool = field(
+        default_factory=lambda: _env_bool("EVA_WAIT_FOR_APPROVAL", True)
+    )
+    registration_poll_interval: float = field(
+        default_factory=lambda: float(
+            os.environ.get("EVA_REGISTRATION_POLL_INTERVAL", "5")
+        )
+    )

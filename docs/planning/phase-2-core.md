@@ -10,11 +10,15 @@
 - Эндпоинты регистрации и узлов:
   - `POST /api/v1/nodes/registration-requests`
   - `GET  /api/v1/nodes/registration-requests/{request_id}`
+  - `POST /api/v1/nodes/registration-requests/{request_id}/approve`
+  - `POST /api/v1/nodes/registration-requests/{request_id}/reject`
   - `GET  /api/v1/nodes/{node_id}`
   - `PUT  /api/v1/nodes/{node_id}/capabilities`
   - `POST /api/v1/nodes/{node_id}/telemetry`
 - Валидация всех входящих данных по JSON Schema-контрактам.
 - In-memory хранилище кластера (`src/eva/storage.py`).
+- **Подтверждение регистрации администратором**: approve выдаёт `node_id`, reject фиксирует причину; повторное решение → 409.
+- Узел создаётся при первом отчёте capabilities после одобрения.
 - Swagger UI на `/swagger` (OpenAPI 3.0).
 
 Детали: [`EVA-Core/README.md`](../../EVA-Core/README.md).
@@ -23,7 +27,6 @@
 
 | Задача | Приоритет | Статус |
 |---|---|---|
-| Подтверждение регистрации администратором (approve/reject) | P1 | ⬜ |
 | Постоянное хранилище (вместо in-memory) | P2 | ⬜ |
 | WebSocket-канал `GET /ws/v1` (соединение, heartbeat, события) | P2 | ⬜ |
 | Резервный Core + защита от split-brain | P3 | ⬜ |

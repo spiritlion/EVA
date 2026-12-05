@@ -193,5 +193,82 @@ class NodeEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resp.status, 404)
 
 
+class RegistrationDecisionTest(unittest.IsolatedAsyncioTestCase):
+    """Проверка approve/reject и создания узла после одобрения."""
+
+    async def asyncSetUp(self) -> None:
+        app = create_app(Config())
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+
+        created = await self.client.post(
+            "/api/v1/nodes/registration-requests",
+            json=VALID_REQUEST,
+        )
+        self.request_id = (await created.json())["request_id"]
+
+    async def asyncTearDown(self) -> None:
+        await self.client.close()
+
+    async def test_approve_grants_node_and_allows_capabilities(self) -> None:
+        resp = await self.client.post(
+            f"/api/v1/nodes/registration-requests/{self.request_id}/approve"
+        )
+        self.assertEqual(resp.status, 200)
+        body = await resp.json()
+        self.assertEqual(body["status"], "approved")
+        node_id = body["node_id"]
+
+        status = await self.client.get(
+            f"/api/v1/nodes/registration-requests/{self.request_id}"
+        )
+        self.assertEqual((await status.json())["status"], "approved")
+
+        before = await self.client.get(f"/api/v1/nodes/{node_id}")
+        self.assertEqual(before.status, 404)
+
+        put = await self.client.put(
+            f"/api/v1/nodes/{node_id}/capabilities",
+            json=CAPABILITIES,
+        )
+        self.assertEqual(put.status, 204)
+
+        node = await self.client.get(f"/api/v1/nodes/{node_id}")
+        self.assertEqual(node.status, 200)
+        node_body = await node.json()
+        self.assertEqual(node_body["agent_id"], VALID_REQUEST["agent_id"])
+        self.assertEqual(
+            node_body["capabilities"]["cpu"]["logical_cores"], 16
+        )
+
+    async def test_reject_returns_reason_without_node_id(self) -> None:
+        resp = await self.client.post(
+            f"/api/v1/nodes/registration-requests/{self.request_id}/reject",
+            json={"reason": "not needed"},
+        )
+        self.assertEqual(resp.status, 200)
+        body = await resp.json()
+        self.assertEqual(body["status"], "rejected")
+        self.assertEqual(body["reason"], "not needed")
+        self.assertNotIn("node_id", body)
+
+    async def test_second_decision_returns_409(self) -> None:
+        await self.client.post(
+            f"/api/v1/nodes/registration-requests/{self.request_id}/approve"
+        )
+        second = await self.client.post(
+            f"/api/v1/nodes/registration-requests/{self.request_id}/approve"
+        )
+        self.assertEqual(second.status, 409)
+        self.assertEqual((await second.json())["code"], "ALREADY_DECIDED")
+
+    async def test_decision_for_unknown_request_returns_404(self) -> None:
+        resp = await self.client.post(
+            "/api/v1/nodes/registration-requests/"
+            "00000000-0000-0000-0000-000000000000/approve"
+        )
+        self.assertEqual(resp.status, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
