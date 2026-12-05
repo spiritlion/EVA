@@ -85,21 +85,35 @@ Response: `node-registration-response.schema.json` (status `rejected`, `reason`)
 
 ## 6. Error Handling
 
-Все ошибки API должны использовать общий формат:
+Все ошибки API используют общий формат: `schemas/v1/common/error.schema.json`.
 
-`schemas/v1/common/error.schema.json`
+Поля:
 
-HTTP status codes:
+- `code` — машиночитаемый код в UPPER_SNAKE_CASE;
+- `message` — человекочитаемое описание;
+- `retryable` — можно ли повторить запрос без изменений;
+- `details` — необязательные структурированные детали (например, список ошибок валидации).
 
-- `400` — Bad Request
-- `401` — Unauthorized
-- `403` — Forbidden
-- `404` — Not Found
-- `409` — Conflict
-- `422` — Validation Error
-- `429` — Too Many Requests
-- `500` — Internal Server Error
-- `503` — Service Unavailable
+### 6.1. Коды ошибок
+
+| HTTP | `code` | Значение | `retryable` |
+|---|---|---|---|
+| `400` | `INVALID_JSON` | Тело запроса не является валидным JSON | `false` |
+| `400` | `VALIDATION_ERROR` | Тело не соответствует контракту (`details.errors`) | `false` |
+| `401` | `AUTH_INVALID` | Учётные данные отсутствуют или недействительны | `false` |
+| `403` | `FORBIDDEN` | Недостаточно прав для операции | `false` |
+| `404` | `NOT_FOUND` | Запрашиваемый ресурс не найден | `false` |
+| `409` | `ALREADY_DECIDED` | Конфликт состояния (например, повторное решение по регистрации) | `false` |
+| `422` | `UNPROCESSABLE` | Данные синтаксически верны, но семантически неприемлемы | `false` |
+| `429` | `RATE_LIMITED` | Превышен лимит запросов | `true` |
+| `500` | `INTERNAL_ERROR` | Внутренняя ошибка компонента | `true` |
+| `503` | `UNAVAILABLE` | Компонент временно недоступен | `true` |
+
+Правила:
+
+- Один HTTP-статус может сопровождаться разными `code` (например, `400`).
+- `retryable=true` означает, что повтор запроса без изменений допустим (обычно с задержкой).
+- Неизвестные коды допустимы для совместимости вперёд: клиент ориентируется на HTTP-статус и `retryable`, а `code` использует для специфичной реакции.
 
 ## 7. Reliability
 

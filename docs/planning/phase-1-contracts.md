@@ -15,13 +15,13 @@
 - Политика версионирования: [`EVA-Contracts/VERSIONING.md`](../../EVA-Contracts/VERSIONING.md).
 - Аутентификация: `agent-credentials.schema.json` + [`EVA-Contracts/AUTH.md`](../../EVA-Contracts/AUTH.md).
 - Инструменты валидации: `tools/validate_*.py`.
+- Версии контрактов приведены в соответствие с `VERSIONING.md`.
+- Зафиксирована таблица HTTP-статусов и кодов ошибок: [`protocols/http/v1/README.md`](../../EVA-Contracts/protocols/http/v1/README.md) §6.1.
 
 ## Открытые задачи
 
 | Задача | Приоритет | Статус |
 |---|---|---|
-| Проверить расхождение версии capabilities (VERSIONING 1.1.0 vs schema const 1.0.0) | P1 | ⬜ |
-| Маппинг HTTP-статусов → error-формат | P1 | ⬜ |
 | Сделать `credentials` в `connection.hello` обязательным или нет | P1 | ⬜ |
 | Task Contracts (жизненный цикл, приоритеты, отмена) | P2 | ⬜ |
 | События и отмена/прогресс команд (`command.progress`, `command.cancel`) | P2 | ⬜ |
