@@ -17,12 +17,12 @@
 - Инструменты валидации: `tools/validate_*.py`.
 - Версии контрактов приведены в соответствие с `VERSIONING.md`.
 - Зафиксирована таблица HTTP-статусов и кодов ошибок: [`protocols/http/v1/README.md`](../../EVA-Contracts/protocols/http/v1/README.md) §6.1.
+- `connection.hello` несёт обязательный `credentials` (bearer); `agent_id` берётся из credentials.
 
 ## Открытые задачи
 
 | Задача | Приоритет | Статус |
 |---|---|---|
-| Сделать `credentials` в `connection.hello` обязательным или нет | P1 | ⬜ |
 | Task Contracts (жизненный цикл, приоритеты, отмена) | P2 | ⬜ |
 | События и отмена/прогресс команд (`command.progress`, `command.cancel`) | P2 | ⬜ |
 | Model Contracts (load/unload/pin/list) | P2 | ⬜ |

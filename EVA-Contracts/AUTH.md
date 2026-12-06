@@ -9,7 +9,7 @@
 
 - в запросе регистрации (`registration/request`);
 - в учётных данных (`agent-credentials`);
-- в соединении WebSocket (`connection.hello`).
+- в WebSocket-соединении — в составе `credentials` (`connection.hello` → `credentials.agent_id`).
 
 `agent_id` — постоянная идентичность узла, независимая от `node_id`, который Core выдаёт при регистрации.
 
@@ -57,8 +57,10 @@ Authorization: Bearer <token>
 ### 3.2. WebSocket-соединение
 
 1. Agent устанавливает WSS-соединение.
-2. Отправляет `connection.hello` с `credentials`.
-3. Core проверяет credentials, отвечает `connection.accepted` или `connection.rejected` (`code`, `reason`).
+2. Отправляет `connection.hello` с **обязательным** `credentials`.
+3. `agent_id` берётся из `credentials.agent_id`; отдельно в hello он не передаётся.
+4. В v1 поддерживается только `schema: "bearer_token"`; иные схемы → `connection.rejected` с `UNSUPPORTED_AUTH`.
+5. Core проверяет токен и отвечает `connection.accepted` либо `connection.rejected` (`AUTH_INVALID` / `REGISTRATION_PENDING`).
 
 ## 4. Выдача и ротация ключей
 
@@ -83,7 +85,7 @@ Authorization: Bearer <token>
 Реестр (6.8) определяет `admin.registration.approved` / `admin.registration.rejected`.
 Выдача токена логически следует за `admin.registration.approved`.
 
-## 6. Открытые вопросы
+## 6. Принятые решения и открытые вопросы
 
-- Стоит ли `credentials` в `connection.hello` сделать обязательным уже сейчас (P1), или только опциональным до полной настройки выдачи ключей?
-- Нужен ли вариант с временным (single-use) токеном до появления постоянной инфраструктуры ключей?
+- `credentials` в `connection.hello` **обязателен** с v1. Решение принято до первого внешнего интеграционного контакта (прагматичная правка 1.0.0).
+- Открыто: нужен ли вариант с временным (single-use) токеном до появления постоянной инфраструктуры ключей?

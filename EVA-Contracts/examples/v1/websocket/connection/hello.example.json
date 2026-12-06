@@ -5,8 +5,14 @@
   "correlation_id": null,
   "occurred_at": "2026-11-01T12:00:00Z",
   "payload": {
-    "agent_id": "550e8400-e29b-41d4-a716-446655440002",
     "agent_version": "0.1.0",
-    "last_acknowledged_sequence": 0
+    "last_acknowledged_sequence": 0,
+    "credentials": {
+      "contract_version": "1.0.0",
+      "agent_id": "550e8400-e29b-41d4-a716-446655440002",
+      "issued_at": "2026-11-01T11:00:00Z",
+      "schema": "bearer_token",
+      "bearer_token": "evatk_v1_9f2c4b6d8a0e1c3d5f7a9b2c4d6e8f0a"
+    }
   }
 }

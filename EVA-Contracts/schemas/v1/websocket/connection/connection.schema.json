@@ -13,17 +13,19 @@
             "payload": {
               "type": "object",
               "properties": {
-                "agent_id": { "type": "string", "format": "uuid" },
                 "agent_version": { "type": "string", "minLength": 1 },
                 "last_acknowledged_sequence": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "credentials": {
+                  "$ref": "urn:eva:contracts:v1:agent-credentials"
                 }
               },
               "required": [
-                "agent_id",
                 "agent_version",
-                "last_acknowledged_sequence"
+                "last_acknowledged_sequence",
+                "credentials"
               ],
               "additionalProperties": false
             }

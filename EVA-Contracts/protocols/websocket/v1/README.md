@@ -34,10 +34,17 @@ All messages use a common structure:
 
 ### Connection
 
-- `connection.hello` — Agent announces its connection.
+- `connection.hello` — Agent announces its connection and presents `credentials` (required).
+  В v1 допускается только `schema: "bearer_token"`; `agent_id` берётся из `credentials.agent_id`.
 - `connection.accepted` — Core accepts the connection.
 - `connection.rejected` — Core rejects the connection.
 - `connection.close` — graceful disconnection.
+
+Коды отказа при handshake:
+
+- `AUTH_INVALID` — токен отсутствует, недействителен или не соответствует агенту;
+- `UNSUPPORTED_AUTH` — схема аутентификации не поддерживается (в v1 — всё кроме `bearer_token`);
+- `REGISTRATION_PENDING` — агент ещё не одобрен администратором.
 
 ### Events
 
@@ -87,6 +94,7 @@ Events must follow the common event envelope defined in `events/v1/event-envelop
 
 - WSS is required.
 - Every Agent has an individual identity and credentials.
+- `connection.hello` MUST carry `credentials`; без них соединение отклоняется.
 - Core validates the Agent before accepting messages.
 - Messages from unauthorized Agents are rejected.
 - Credential rotation and revocation must be supported.

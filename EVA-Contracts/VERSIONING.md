@@ -71,6 +71,12 @@ Released contract versions are immutable.
 
 Changes to a released contract require a new version.
 
+> **Pre-release exception.** Пока контракт не потреблён внешним компонентом (вне этого
+> репозитория), изменения в рамках 1.x могут ужесточать требования — например, делать
+> ранее необязательное поле обязательным. Такое изменение фиксируется в истории проекта
+> и не требует MAJOR-версии. После первого внешнего интеграционного контакта действует
+> обычное правило: изменение required-полей — MAJOR.
+
 ## 8. Validation
 
 Every contract change must pass:

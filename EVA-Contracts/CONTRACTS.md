@@ -27,7 +27,7 @@
 |---|---|---|
 | Capabilities schema (platform/cpu/memory/gpus/storage) | ✅ `schemas/v1/node/capabilities.schema.json` | P1 |
 | Соответствие storage/gpu `device_id` → конкретному узлу | 🟡 не зафиксировано | P2 |
-| Заявленная в VERSIONING версия `1.1.0` против `const: "1.0.0"` в схеме | ⚠️ расхождение | P1 |
+| Соответствие версии схемы и `VERSIONING.md` | ✅ | P1 |
 
 ## 3. Telemetry (динамическое состояние)
 
@@ -42,7 +42,7 @@
 | Сообщение | Статус | Приоритет |
 |---|---|---|
 | hello / accepted / rejected / close | ✅ `schemas/v1/websocket/connection/connection.schema.json` | P1 |
-| Аутентификация при handshake (credentials) | 🟡 hello несёт agent_id/version, учётные данные отдельно | P1 |
+| Аутентификация при handshake (credentials) | ✅ hello несёт обязательный `credentials` (bearer); `agent_id` из credentials | P1 |
 | Автопереподключение с `event.replay` | ✅ `event-message` + `heartbeat` | P1 |
 
 ## 5. Команды Core → Agent
