@@ -1,4 +1,8 @@
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   schemas:
     RegistrationRequest:
       type: object
@@ -55,6 +59,10 @@ components:
         node_id:
           type: string
           format: uuid
+        bearer_token:
+          type: string
+          minLength: 16
+          maxLength: 256
         reason:
           type: string
         issued_at:

@@ -35,6 +35,13 @@
       "format": "uuid"
     },
 
+    "bearer_token": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 256,
+      "description": "Token issued on approval; presented by the Agent in the Authorization header."
+    },
+
     "reason": {
       "type": "string",
       "maxLength": 512

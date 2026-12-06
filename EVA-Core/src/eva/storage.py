@@ -19,6 +19,7 @@ class Registry:
         self._requests: dict[str, dict] = {}
         self._request_payloads: dict[str, dict] = {}
         self._approved: dict[str, dict] = {}
+        self._tokens: dict[str, dict] = {}
         self._nodes: dict[str, dict] = {}
         self._lock = Lock()
 
@@ -66,6 +67,24 @@ class Registry:
         """Возвращает данные одобренного узла или None."""
         with self._lock:
             return self._approved.get(node_id)
+
+    def register_token(
+        self,
+        token: str,
+        agent_id: str,
+        node_id: str,
+    ) -> None:
+        """Привязывает bearer-токен к агенту и узлу."""
+        with self._lock:
+            self._tokens[token] = {
+                "agent_id": agent_id,
+                "node_id": node_id,
+            }
+
+    def get_token_owner(self, token: str) -> dict | None:
+        """Возвращает владельца токена (agent_id, node_id) или None."""
+        with self._lock:
+            return self._tokens.get(token)
 
     def put_node(self, node: dict) -> None:
         """Сохраняет или обновляет информацию об узле по node_id."""

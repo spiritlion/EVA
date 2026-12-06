@@ -52,6 +52,8 @@ Authorization: Bearer <token>
 
 - Core проверяет `agent_id` и `token`.
 - Недействительные токены возвращают `401` (`error.schema.json`, code `AUTH_INVALID`).
+- Токен, не дающий доступа к запрошенному узлу, возвращает `403 FORBIDDEN`.
+- Защищены: `PUT /nodes/{node_id}/capabilities`, `POST /nodes/{node_id}/telemetry`.
 - Нет аутентификации на публичных эндпоинтах регистрации (`POST /registration-requests`, `GET /registration-requests/{id}`) — там узел ещё не имеет токена.
 
 ### 3.2. WebSocket-соединение
@@ -67,8 +69,12 @@ Authorization: Bearer <token>
 ### 4.1. Первичная выдача (bootstrap)
 
 - На этапе регистрации токена ещё нет.
-- В административном сценарии Core выдаёт токен после одобрения узла.
-- Способ доставки начального секрета — вне протокола (вводится оператором на стороне Core и Agent).
+- При одобрении узла Core генерирует bearer-токен и возвращает его в `node-registration-response` (поле `bearer_token`).
+- Агент получает токен, опрашивая `GET /nodes/registration-requests/{request_id}` (статус `approved`).
+- Альтернативно токен можно задать агенту заранее через `EVA_AGENT_TOKEN` (out-of-band).
+
+> Эндпоинт статуса возвращает `bearer_token`, поэтому он должен работать только по TLS,
+> а `request_id` следует рассматривать как capability. Одноразовые токены и ротация — P2.
 
 ### 4.2. Ротация (P2+)
 

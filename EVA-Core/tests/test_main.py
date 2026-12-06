@@ -52,6 +52,9 @@ TELEMETRY = {
     "memory": {"used_bytes": 12000000000, "available_bytes": 20000000000},
 }
 
+NODE_TOKEN = "test-token-node-0123456789"
+FOREIGN_TOKEN = "test-token-other-9876543210"
+
 
 class RegistrationEndpointTest(unittest.IsolatedAsyncioTestCase):
     """Проверка POST /api/v1/nodes/registration-requests."""
@@ -133,9 +136,18 @@ class NodeEndpointTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         app = create_app(Config())
-        app[REGISTRY_KEY].put_node(dict(NODE))
+        registry = app[REGISTRY_KEY]
+        registry.put_node(dict(NODE))
+        registry.register_token(NODE_TOKEN, NODE["agent_id"], self.NODE_ID)
+        registry.register_token(
+            FOREIGN_TOKEN, NODE["agent_id"], "other-node"
+        )
         self.client = TestClient(TestServer(app))
         await self.client.start_server()
+
+    @property
+    def auth_headers(self) -> dict:
+        return {"Authorization": f"Bearer {NODE_TOKEN}"}
 
     async def asyncTearDown(self) -> None:
         await self.client.close()
@@ -159,6 +171,7 @@ class NodeEndpointTest(unittest.IsolatedAsyncioTestCase):
         resp = await self.client.put(
             f"/api/v1/nodes/{self.NODE_ID}/capabilities",
             json=CAPABILITIES,
+            headers=self.auth_headers,
         )
         self.assertEqual(resp.status, 204)
 
@@ -170,6 +183,7 @@ class NodeEndpointTest(unittest.IsolatedAsyncioTestCase):
         resp = await self.client.put(
             f"/api/v1/nodes/{self.NODE_ID}/capabilities",
             json={"bad": True},
+            headers=self.auth_headers,
         )
         self.assertEqual(resp.status, 400)
         body = await resp.json()
@@ -179,18 +193,44 @@ class NodeEndpointTest(unittest.IsolatedAsyncioTestCase):
         resp = await self.client.post(
             f"/api/v1/nodes/{self.NODE_ID}/telemetry",
             json=TELEMETRY,
+            headers=self.auth_headers,
         )
         self.assertEqual(resp.status, 204)
 
         body = await (await self.client.get(f"/api/v1/nodes/{self.NODE_ID}")).json()
         self.assertEqual(body["telemetry"]["sequence_number"], 1)
 
-    async def test_put_capabilities_unknown_node_returns_404(self) -> None:
+    async def test_capabilities_without_token_returns_401(self) -> None:
         resp = await self.client.put(
-            "/api/v1/nodes/00000000-0000-0000-0000-000000000000/capabilities",
+            f"/api/v1/nodes/{self.NODE_ID}/capabilities",
             json=CAPABILITIES,
         )
-        self.assertEqual(resp.status, 404)
+        self.assertEqual(resp.status, 401)
+        self.assertEqual((await resp.json())["code"], "AUTH_INVALID")
+
+    async def test_telemetry_without_token_returns_401(self) -> None:
+        resp = await self.client.post(
+            f"/api/v1/nodes/{self.NODE_ID}/telemetry",
+            json=TELEMETRY,
+        )
+        self.assertEqual(resp.status, 401)
+
+    async def test_invalid_token_returns_401(self) -> None:
+        resp = await self.client.put(
+            f"/api/v1/nodes/{self.NODE_ID}/capabilities",
+            json=CAPABILITIES,
+            headers={"Authorization": "Bearer unknown-token-123456"},
+        )
+        self.assertEqual(resp.status, 401)
+
+    async def test_foreign_token_returns_403(self) -> None:
+        resp = await self.client.put(
+            f"/api/v1/nodes/{self.NODE_ID}/capabilities",
+            json=CAPABILITIES,
+            headers={"Authorization": f"Bearer {FOREIGN_TOKEN}"},
+        )
+        self.assertEqual(resp.status, 403)
+        self.assertEqual((await resp.json())["code"], "FORBIDDEN")
 
 
 class RegistrationDecisionTest(unittest.IsolatedAsyncioTestCase):
@@ -218,18 +258,29 @@ class RegistrationDecisionTest(unittest.IsolatedAsyncioTestCase):
         body = await resp.json()
         self.assertEqual(body["status"], "approved")
         node_id = body["node_id"]
+        self.assertIn("bearer_token", body)
+        token = body["bearer_token"]
 
         status = await self.client.get(
             f"/api/v1/nodes/registration-requests/{self.request_id}"
         )
-        self.assertEqual((await status.json())["status"], "approved")
+        status_body = await status.json()
+        self.assertEqual(status_body["status"], "approved")
+        self.assertEqual(status_body["bearer_token"], token)
 
         before = await self.client.get(f"/api/v1/nodes/{node_id}")
         self.assertEqual(before.status, 404)
 
+        unauth = await self.client.put(
+            f"/api/v1/nodes/{node_id}/capabilities",
+            json=CAPABILITIES,
+        )
+        self.assertEqual(unauth.status, 401)
+
         put = await self.client.put(
             f"/api/v1/nodes/{node_id}/capabilities",
             json=CAPABILITIES,
+            headers={"Authorization": f"Bearer {token}"},
         )
         self.assertEqual(put.status, 204)
 
@@ -251,6 +302,7 @@ class RegistrationDecisionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["status"], "rejected")
         self.assertEqual(body["reason"], "not needed")
         self.assertNotIn("node_id", body)
+        self.assertNotIn("bearer_token", body)
 
     async def test_second_decision_returns_409(self) -> None:
         await self.client.post(

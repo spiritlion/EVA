@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from pathlib import Path
 
@@ -275,14 +276,17 @@ async def _decide_registration(
 
     if approve:
         node_id = str(uuid.uuid4())
+        token = secrets.token_urlsafe(32)
         updated["status"] = "approved"
         updated["node_id"] = node_id
+        updated["bearer_token"] = token
         updated.pop("reason", None)
         registry.mark_approved(
             node_id,
             updated["agent_id"],
             payload.get("node_name", "unknown"),
         )
+        registry.register_token(token, updated["agent_id"], node_id)
     else:
         updated["status"] = "rejected"
         updated["reason"] = await _reject_reason(request)
@@ -304,6 +308,42 @@ async def _reject_reason(request: web.Request) -> str:
         if isinstance(reason, str) and reason.strip():
             return reason.strip()[:512]
     return default
+
+
+def _authorize_node(
+    request: web.Request,
+    node_id: str,
+) -> web.StreamResponse | None:
+    """Проверяет bearer-токен и право агента управлять узлом.
+
+    Возвращает готовый ответ с ошибкой (401/403) или None, если доступ разрешён.
+    """
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return _error_response(
+            "AUTH_INVALID", "Missing bearer token.", 401
+        )
+
+    token = header[len("Bearer "):].strip()
+    if not token:
+        return _error_response(
+            "AUTH_INVALID", "Missing bearer token.", 401
+        )
+
+    owner = request.app[REGISTRY_KEY].get_token_owner(token)
+    if owner is None:
+        return _error_response(
+            "AUTH_INVALID", "Invalid bearer token.", 401
+        )
+
+    if owner["node_id"] != node_id:
+        return _error_response(
+            "FORBIDDEN",
+            "Token does not grant access to this node.",
+            403,
+        )
+
+    return None
 
 
 async def handle_node_info(request: web.Request) -> web.StreamResponse:
@@ -345,31 +385,27 @@ async def handle_node_info(request: web.Request) -> web.StreamResponse:
 async def _handle_body_submission(
     request: web.Request,
     schema_path: Path,
-) -> dict | None:
+) -> tuple[dict | None, web.StreamResponse | None]:
     """Извлекает и валидирует тело запроса узла.
 
-    При ошибке записывает HTTP-ответ в request["_error"] и возвращает None.
+    Возвращает (payload, None) либо (None, готовый ответ с ошибкой).
     """
-    config = request.app[CONFIG_KEY]
-
     try:
         payload = await request.json()
     except Exception:
-        request["_error"] = _error_response(
+        return None, _error_response(
             "INVALID_JSON", "Request body is not valid JSON.", 400
         )
-        return None
 
     errors = validate_json(payload, schema_path)
     if errors:
-        request["_error"] = _error_response(
+        return None, _error_response(
             "VALIDATION_ERROR",
             "Body does not match the contract.",
             400,
             details={"errors": errors},
         )
-        return None
-    return payload
+    return payload, None
 
 
 async def handle_node_capabilities(request: web.Request) -> web.StreamResponse:
@@ -391,11 +427,25 @@ async def handle_node_capabilities(request: web.Request) -> web.StreamResponse:
         application/json:
           schema:
             $ref: '#/components/schemas/Capabilities'
+    security:
+      - bearerAuth: []
     responses:
       '204':
         description: Возможности приняты
       '400':
         description: Некорректные данные
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '401':
+        description: Отсутствует или недействителен токен
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '403':
+        description: Токен не даёт доступа к этому узлу
         content:
           application/json:
             schema:
@@ -408,6 +458,10 @@ async def handle_node_capabilities(request: web.Request) -> web.StreamResponse:
               $ref: '#/components/schemas/ErrorResponse'
     """
     node_id = request.match_info["node_id"]
+    auth_error = _authorize_node(request, node_id)
+    if auth_error is not None:
+        return auth_error
+
     registry = request.app[REGISTRY_KEY]
     node = registry.get_node(node_id)
 
@@ -424,12 +478,12 @@ async def handle_node_capabilities(request: web.Request) -> web.StreamResponse:
             "registered_at": _now(),
         }
 
-    body = await _handle_body_submission(
+    body, error = await _handle_body_submission(
         request,
         request.app[CONFIG_KEY].capabilities_schema_path,
     )
-    if body is None:
-        return request["_error"]
+    if error is not None:
+        return error
 
     node = dict(node)
     node["capabilities"] = body
@@ -457,11 +511,25 @@ async def handle_node_telemetry(request: web.Request) -> web.StreamResponse:
         application/json:
           schema:
             $ref: '#/components/schemas/Telemetry'
+    security:
+      - bearerAuth: []
     responses:
       '204':
         description: Телеметрия принята
       '400':
         description: Некорректные данные
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '401':
+        description: Отсутствует или недействителен токен
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '403':
+        description: Токен не даёт доступа к этому узлу
         content:
           application/json:
             schema:
@@ -474,18 +542,22 @@ async def handle_node_telemetry(request: web.Request) -> web.StreamResponse:
               $ref: '#/components/schemas/ErrorResponse'
     """
     node_id = request.match_info["node_id"]
+    auth_error = _authorize_node(request, node_id)
+    if auth_error is not None:
+        return auth_error
+
     registry = request.app[REGISTRY_KEY]
     node = registry.get_node(node_id)
 
     if node is None:
         return _error_response("NOT_FOUND", "Node not found.", 404)
 
-    body = await _handle_body_submission(
+    body, error = await _handle_body_submission(
         request,
         request.app[CONFIG_KEY].telemetry_schema_path,
     )
-    if body is None:
-        return request["_error"]
+    if error is not None:
+        return error
 
     node = dict(node)
     node["telemetry"] = body

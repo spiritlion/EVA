@@ -41,7 +41,7 @@ Response: `node-registration-response.schema.json`
 
 Назначение: администратор одобряет запрос; Core выдаёт `node_id`.
 
-Response: `node-registration-response.schema.json` (status `approved`, `node_id`)
+Response: `node-registration-response.schema.json` (status `approved`, `node_id`, `bearer_token`)
 
 ### Reject Registration
 
@@ -69,11 +69,15 @@ Response: `node-registration-response.schema.json` (status `rejected`, `reason`)
 
 Назначение: передать или обновить инвентаризацию оборудования.
 
+Требует `Authorization: Bearer <token>` (токен выдан при одобрении узла).
+
 ### Submit Node Telemetry
 
 `POST /api/v1/nodes/{node_id}/telemetry`
 
 Назначение: передать динамические показатели состояния устройства.
+
+Требует `Authorization: Bearer <token>`.
 
 ## 5. Event Communication
 

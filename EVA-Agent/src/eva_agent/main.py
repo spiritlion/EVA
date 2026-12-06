@@ -32,8 +32,8 @@ async def _await_approval(
     config: AgentConfig,
     session: aiohttp.ClientSession,
     request_id: str,
-) -> str | None:
-    """Опрашивает Core до одобрения; возвращает node_id или None."""
+) -> tuple[str, str] | None:
+    """Опрашивает Core до одобрения; возвращает (node_id, token) или None."""
     print("EVA-Agent: ожидание подтверждения администратором...")
     while True:
         await asyncio.sleep(config.registration_poll_interval)
@@ -41,8 +41,10 @@ async def _await_approval(
         status = state.get("status")
 
         if status == "approved" and state.get("node_id"):
-            print(f"EVA-Agent: узел одобрен — {state['node_id']}.")
-            return state["node_id"]
+            node_id = state["node_id"]
+            token = state.get("bearer_token", "")
+            print(f"EVA-Agent: узел одобрен — {node_id}.")
+            return node_id, token
         if status == "rejected":
             print(
                 "EVA-Agent: регистрация отклонена — "
@@ -83,7 +85,7 @@ async def _run() -> int:
                     )
                     print(
                         "EVA-Agent: после одобрения задайте EVA_NODE_ID "
-                        "и перезапустите агент."
+                        "и EVA_AGENT_TOKEN и перезапустите агент."
                     )
                     return 0
 
@@ -92,12 +94,23 @@ async def _run() -> int:
                     print("EVA-Agent: Core не вернул request_id.")
                     return 1
 
-                approved_node_id = await _await_approval(
+                approved = await _await_approval(
                     config, session, request_id
                 )
-                if approved_node_id is None:
+                if approved is None:
                     return 1
-                node_id = approved_node_id
+                node_id, issued_token = approved
+                if issued_token:
+                    config = dataclasses.replace(
+                        config, token=issued_token
+                    )
+
+        if not config.token:
+            print(
+                "EVA-Agent: нет токена доступа. Задайте EVA_AGENT_TOKEN "
+                "или дождитесь одобрения узла."
+            )
+            return 1
 
         print(f"EVA-Agent: узел {node_id}.")
 

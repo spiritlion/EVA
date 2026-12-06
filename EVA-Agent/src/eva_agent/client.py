@@ -39,9 +39,15 @@ async def _send(
     method: str,
     url: str,
     payload: dict,
+    token: str | None = None,
 ) -> dict:
     """Отправляет запрос и возвращает тело вместе с HTTP-статусом."""
-    async with session.request(method, url, json=payload) as resp:
+    headers = {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    async with session.request(
+        method, url, json=payload, headers=headers
+    ) as resp:
         if resp.status == 204:
             return {"_http_status": resp.status}
         try:
@@ -90,6 +96,7 @@ async def submit_capabilities(
         "PUT",
         _api_url(config, f"/nodes/{node_id}/capabilities"),
         capabilities,
+        config.token,
     )
 
 
@@ -105,4 +112,5 @@ async def submit_telemetry(
         "POST",
         _api_url(config, f"/nodes/{node_id}/telemetry"),
         telemetry,
+        config.token,
     )

@@ -10,6 +10,7 @@ EVA-Core — «мозг» кластера: принимает подключе�
 - **Регистрация узла**: `POST /api/v1/nodes/registration-requests` — принимает запрос по контракту, возвращает `pending_approval`.
 - **Статус регистрации**: `GET /api/v1/nodes/registration-requests/{request_id}`.
 - **Решение по регистрации (админ)**: `POST .../{request_id}/approve` (выдаёт `node_id`) и `POST .../{request_id}/reject` (фиксирует причину).
+- **Аутентификация агентов**: bearer-токен выдаётся при одобрении; `capabilities` и `telemetry` требуют `Authorization: Bearer`. Неверный токен → 401, чужой узел → 403.
 - **Информация об узле**: `GET /api/v1/nodes/{node_id}`.
 - **Capabilities**: `PUT /api/v1/nodes/{node_id}/capabilities` — обновление статичных возможностей узла.
 - **Telemetry**: `POST /api/v1/nodes/{node_id}/telemetry` — приём динамических показателей.
@@ -85,4 +86,4 @@ python -m venv .venv
 
 ## Статус разработки
 
-Реализованы: регистрация, approve/reject, узлы, capabilities, telemetry, Swagger UI. Ожидает реализации: постоянное хранилище, аутентификация, WebSocket-канал команд и событий, планировщик задач, резервный Core.
+Реализованы: регистрация, approve/reject, аутентификация агентов, узлы, capabilities, telemetry, Swagger UI. Ожидает реализации: постоянное хранилище, WebSocket-канал команд и событий, планировщик задач, резервный Core.

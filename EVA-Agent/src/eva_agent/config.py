@@ -28,6 +28,9 @@ class AgentConfig:
     node_id: str = field(
         default_factory=lambda: os.environ.get("EVA_NODE_ID", "")
     )
+    token: str = field(
+        default_factory=lambda: os.environ.get("EVA_AGENT_TOKEN", "")
+    )
     platform: str = field(
         default_factory=lambda: os.environ.get("EVA_PLATFORM", "windows")
     )
