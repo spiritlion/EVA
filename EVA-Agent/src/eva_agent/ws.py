@@ -103,9 +103,17 @@ async def run_ws(
                 f"(node_id {payload.get('node_id')})."
             )
 
+            state = {"sequence": 0}
+            await ws.send_json(
+                _envelope(
+                    "event.replay",
+                    {"after_sequence_number": state["sequence"]},
+                )
+            )
+
             async for message in ws:
                 if message.type == aiohttp.WSMsgType.TEXT:
-                    await _handle_message(ws, message.data)
+                    await _handle_message(ws, message.data, state)
                 elif message.type in (
                     aiohttp.WSMsgType.CLOSED,
                     aiohttp.WSMsgType.ERROR,
@@ -120,6 +128,7 @@ async def run_ws(
 async def _handle_message(
     ws: aiohttp.ClientWebSocketResponse,
     raw: str,
+    state: dict,
 ) -> None:
     """Обрабатывает входящие сообщения после handshake."""
     try:
@@ -138,5 +147,20 @@ async def _handle_message(
                 },
             )
         )
+    elif message_type == "event.publish":
+        event = (data.get("payload") or {}).get("event") or {}
+        event_id = event.get("event_id")
+        sequence = event.get("sequence_number")
+        if isinstance(event_id, str) and isinstance(sequence, int):
+            state["sequence"] = max(state["sequence"], sequence)
+            await ws.send_json(
+                _envelope(
+                    "event.ack",
+                    {
+                        "event_id": event_id,
+                        "sequence_number": sequence,
+                    },
+                )
+            )
     elif message_type == "connection.close":
         await ws.close()

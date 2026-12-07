@@ -1,7 +1,8 @@
 """WebSocket-канал EVA-Core (v1).
 
 Реализует соединение по контракту: hello с обязательными credentials,
-accepted/rejected и heartbeat (ping/pong).
+accepted/rejected, heartbeat (ping/pong) и шину событий
+(event.publish / event.ack / event.replay).
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import asyncio
 import contextlib
 import json
 import uuid
+from collections import deque
 from datetime import datetime, timezone
 
 from aiohttp import WSMsgType, web
@@ -18,10 +20,64 @@ from eva.app import CONFIG_KEY, REGISTRY_KEY
 
 PROTOCOL_VERSION = "1.0.0"
 HELLO_TIMEOUT = 10.0
+MAX_STORED_EVENTS = 1000
+
+
+class EventBus:
+    """In-memory шина событий: общая последовательность, журнал и подписчики."""
+
+    def __init__(self, max_events: int = MAX_STORED_EVENTS) -> None:
+        self._events: deque[dict] = deque(maxlen=max_events)
+        self._sequence = 0
+        self._clients: dict[str, web.WebSocketResponse] = {}
+        self._lock = asyncio.Lock()
+
+    def register(
+        self,
+        client_id: str,
+        ws: web.WebSocketResponse,
+    ) -> None:
+        self._clients[client_id] = ws
+
+    def unregister(self, client_id: str) -> None:
+        self._clients.pop(client_id, None)
+
+    async def publish(
+        self,
+        event: dict,
+        exclude: str | None = None,
+    ) -> dict:
+        """Присваивает событию общий sequence_number и рассылает подписчикам."""
+        async with self._lock:
+            self._sequence += 1
+            stored = dict(event)
+            stored["sequence_number"] = self._sequence
+            self._events.append(stored)
+            targets = [
+                ws
+                for client_id, ws in self._clients.items()
+                if client_id != exclude
+            ]
+
+        for ws in targets:
+            await _safe_send(ws, "event.publish", {"event": stored})
+        return stored
+
+    def replay_after(self, after_sequence: int) -> list[dict]:
+        """Возвращает события с sequence_number больше указанного."""
+        return [
+            event
+            for event in self._events
+            if event["sequence_number"] > after_sequence
+        ]
+
+
+EVENT_BUS_KEY: web.AppKey[EventBus] = web.AppKey("eva.events", EventBus)
 
 
 def add_ws_routes(app: web.Application) -> None:
-    """Регистрирует WebSocket-маршрут /ws/v1."""
+    """Регистрирует WebSocket-маршрут /ws/v1 и шину событий."""
+    app[EVENT_BUS_KEY] = EventBus()
     app.router.add_get("/ws/v1", handle_ws)
 
 
@@ -126,14 +182,19 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
         },
     )
 
+    bus = request.app[EVENT_BUS_KEY]
+    client_id = uuid.uuid4().hex
+    bus.register(client_id, ws)
+
     ping_task = asyncio.create_task(_ping_loop(ws, interval))
     try:
         async for msg in ws:
             if msg.type == WSMsgType.TEXT:
-                await _handle_text(ws, msg.data)
+                await _handle_text(ws, msg.data, bus, client_id)
             elif msg.type == WSMsgType.ERROR:
                 break
     finally:
+        bus.unregister(client_id)
         ping_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await ping_task
@@ -157,6 +218,8 @@ async def _ping_loop(
 async def _handle_text(
     ws: web.WebSocketResponse,
     raw: str,
+    bus: EventBus,
+    client_id: str,
 ) -> None:
     """Обрабатывает входящее сообщение после handshake."""
     try:
@@ -165,6 +228,7 @@ async def _handle_text(
         return
 
     message_type = data.get("message_type")
+
     if message_type == "heartbeat.ping":
         await _safe_send(
             ws,
@@ -174,5 +238,25 @@ async def _handle_text(
                 "responded_at": _now(),
             },
         )
+    elif message_type == "event.publish":
+        event = (data.get("payload") or {}).get("event")
+        if not isinstance(event, dict) or not event.get("event_id"):
+            return
+        stored = await bus.publish(event, exclude=client_id)
+        await _safe_send(
+            ws,
+            "event.ack",
+            {
+                "event_id": stored["event_id"],
+                "sequence_number": stored["sequence_number"],
+            },
+        )
+    elif message_type == "event.replay":
+        payload = data.get("payload") or {}
+        after = payload.get("after_sequence_number", 0)
+        if not isinstance(after, int) or after < 0:
+            after = 0
+        for event in bus.replay_after(after):
+            await _safe_send(ws, "event.publish", {"event": event})
     elif message_type == "connection.close":
         await ws.close()

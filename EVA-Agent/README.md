@@ -12,7 +12,7 @@ EVA-Agent устанавливается на каждое подключаем�
 - **Отправка capabilities** (`PUT /api/v1/nodes/{node_id}/capabilities`).
 - **Сбор телеметрии**: загрузка CPU, температура (если ОС отдаёт), память, свободное место на дисках.
 - **Периодическая отправка телеметрии** (`POST /api/v1/nodes/{node_id}/telemetry`) с растущим `sequence_number`.
-- **WebSocket-соединение** с Core (`/ws/v1`): handshake с токеном и ответы на heartbeat `ping`/`pong`.
+- **WebSocket-соединение** с Core (`/ws/v1`): handshake с токеном, ответы на heartbeat, приём событий с `event.ack` и запрос пропущенных через `event.replay`.
 
 ## Структура
 

@@ -11,6 +11,7 @@ AGENT_ID = "550e8400-e29b-41d4-a716-446655440001"
 NODE_ID = "550e8400-e29b-41d4-a716-4466554400aa"
 TOKEN = "ws-token-0123456789"
 NOW = "2026-12-01T10:00:00Z"
+EVENT_ID = "550e8400-e29b-41d4-a716-4466554401aa"
 
 
 def envelope(message_type, payload, message_id=None):
@@ -50,6 +51,27 @@ async def receive_type(ws, expected, max_messages=30):
         if message.get("message_type") == expected:
             return message
     raise AssertionError(f"Did not receive {expected}")
+
+
+def event_envelope(event_id=EVENT_ID):
+    return {
+        "contract_version": "1.0.0",
+        "event_id": event_id,
+        "event_type": "node.status.updated",
+        "event_version": "1.0.0",
+        "source": {"component": "agent", "component_id": AGENT_ID},
+        "occurred_at": NOW,
+        "sequence_number": 1,
+        "payload": {"status": "online"},
+    }
+
+
+def publish(event=None):
+    return envelope("event.publish", {"event": event or event_envelope()})
+
+
+def replay(after=0):
+    return envelope("event.replay", {"after_sequence_number": after})
 
 
 class WebSocketTest(unittest.IsolatedAsyncioTestCase):
@@ -112,6 +134,48 @@ class WebSocketTest(unittest.IsolatedAsyncioTestCase):
             )
             pong = await receive_type(ws, "heartbeat.pong")
             self.assertEqual(pong["payload"]["ping_message_id"], ping_id)
+
+    async def test_event_publish_gets_ack(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+
+            await ws.send_json(publish())
+            ack = await receive_type(ws, "event.ack")
+            self.assertEqual(ack["payload"]["event_id"], EVENT_ID)
+            self.assertEqual(ack["payload"]["sequence_number"], 1)
+
+    async def test_event_replay_returns_stored(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+
+            await ws.send_json(publish())
+            await receive_type(ws, "event.ack")
+
+            await ws.send_json(replay(0))
+            published = await receive_type(ws, "event.publish")
+            event = published["payload"]["event"]
+            self.assertEqual(event["event_id"], EVENT_ID)
+            self.assertEqual(event["sequence_number"], 1)
+
+    async def test_event_broadcast_to_other_client(self) -> None:
+        async with (
+            self.client.ws_connect("/ws/v1") as sender,
+            self.client.ws_connect("/ws/v1") as receiver,
+        ):
+            await sender.send_json(hello())
+            await receive_type(sender, "connection.accepted")
+            await receiver.send_json(hello())
+            await receive_type(receiver, "connection.accepted")
+
+            await sender.send_json(publish())
+            await receive_type(sender, "event.ack")
+
+            received = await receive_type(receiver, "event.publish")
+            self.assertEqual(
+                received["payload"]["event"]["event_id"], EVENT_ID
+            )
 
 
 if __name__ == "__main__":

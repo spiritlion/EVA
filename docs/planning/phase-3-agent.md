@@ -15,6 +15,7 @@
 - **Периодическая отправка telemetry** (`POST .../telemetry`) с `sequence_number`.
 - **WebSocket-соединение и аутентификация**: handshake с bearer-токеном, приём `accepted`/`rejected`.
 - **Циклический heartbeat**: ответы `heartbeat.pong` на `heartbeat.ping` Core.
+- **События**: приём `event.publish`, подтверждение `event.ack`, запрос пропущенных через `event.replay`.
 - Тесты валидации метрик по контрактам (8/8) и E2E-проверка агент → Core.
 
 Детали: [`EVA-Agent/README.md`](../../EVA-Agent/README.md).
