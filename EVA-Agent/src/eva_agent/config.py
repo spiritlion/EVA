@@ -53,3 +53,16 @@ class AgentConfig:
             os.environ.get("EVA_REGISTRATION_POLL_INTERVAL", "5")
         )
     )
+    ws_reconnect: bool = field(
+        default_factory=lambda: _env_bool("EVA_WS_RECONNECT", True)
+    )
+    ws_reconnect_min: float = field(
+        default_factory=lambda: float(
+            os.environ.get("EVA_WS_RECONNECT_MIN", "1")
+        )
+    )
+    ws_reconnect_max: float = field(
+        default_factory=lambda: float(
+            os.environ.get("EVA_WS_RECONNECT_MAX", "60")
+        )
+    )

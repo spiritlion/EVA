@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -84,8 +85,15 @@ async def handshake(
 async def run_ws(
     config: AgentConfig,
     session: aiohttp.ClientSession,
+    state: dict | None = None,
 ) -> bool:
-    """Держит WS-соединение: handshake и ответы на heartbeat."""
+    """Держит WS-соединение: handshake, heartbeat и события.
+
+    state переживает переподключения и хранит последний подтверждённый
+    sequence_number, чтобы запросить только пропущенные события.
+    """
+    if state is None:
+        state = {"sequence": 0}
     try:
         async with session.ws_connect(ws_url(config)) as ws:
             response = await handshake(config, ws)
@@ -103,7 +111,6 @@ async def run_ws(
                 f"(node_id {payload.get('node_id')})."
             )
 
-            state = {"sequence": 0}
             await ws.send_json(
                 _envelope(
                     "event.replay",
@@ -123,6 +130,31 @@ async def run_ws(
         print(f"EVA-Agent: WebSocket недоступен — {error}.")
         return False
     return True
+
+
+def _next_delay(current: float, maximum: float) -> float:
+    """Следующая задержка переподключения (экспоненциальный backoff)."""
+    return min(maximum, max(0.0, current) * 2)
+
+
+async def run_ws_forever(
+    config: AgentConfig,
+    session: aiohttp.ClientSession,
+) -> None:
+    """Держит WS-соединение, переподключаясь с нарастающей задержкой."""
+    state = {"sequence": 0}
+    delay = max(0.05, config.ws_reconnect_min)
+
+    while True:
+        connected = await run_ws(config, session, state)
+        if not config.ws_reconnect:
+            return
+        if connected:
+            delay = max(0.05, config.ws_reconnect_min)
+
+        print(f"EVA-Agent: переподключение через {delay:.1f} с.")
+        await asyncio.sleep(delay)
+        delay = _next_delay(delay, config.ws_reconnect_max)
 
 
 async def _handle_message(

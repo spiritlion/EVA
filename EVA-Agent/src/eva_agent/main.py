@@ -18,7 +18,7 @@ from eva_agent.client import (
 )
 from eva_agent.config import AgentConfig
 from eva_agent.metrics import collect_capabilities, collect_telemetry
-from eva_agent.ws import run_ws
+from eva_agent.ws import run_ws_forever
 
 OK_STATUSES = (200, 201, 204)
 
@@ -125,7 +125,7 @@ async def _run() -> int:
             return 1
         print("EVA-Agent: capabilities отправлены.")
 
-        ws_task = asyncio.create_task(run_ws(config, session))
+        ws_task = asyncio.create_task(run_ws_forever(config, session))
         try:
             sequence = 1
             while True:
