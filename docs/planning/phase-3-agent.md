@@ -13,6 +13,8 @@
 - **Сбор реальной телеметрии** (CPU, память, диски) через `psutil` — `metrics.py`.
 - **Отправка capabilities** на Core (`PUT .../capabilities`).
 - **Периодическая отправка telemetry** (`POST .../telemetry`) с `sequence_number`.
+- **WebSocket-соединение и аутентификация**: handshake с bearer-токеном, приём `accepted`/`rejected`.
+- **Циклический heartbeat**: ответы `heartbeat.pong` на `heartbeat.ping` Core.
 - Тесты валидации метрик по контрактам (8/8) и E2E-проверка агент → Core.
 
 Детали: [`EVA-Agent/README.md`](../../EVA-Agent/README.md).
@@ -21,8 +23,6 @@
 
 | Задача | Приоритет | Статус |
 |---|---|---|
-| Циклический heartbeat | P2 | ⬜ |
-| WebSocket-соединение и аутентификация | P2 | ⬜ |
 | Приём и выполнение команд | P2 | ⬜ |
 | Авто-переподключение с `event.replay` | P2 | ⬜ |
 

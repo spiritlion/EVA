@@ -46,7 +46,9 @@ def create_app(config: Config | None = None) -> web.Application:
 
     # Маршруты регистрируются в отдельных модулях.
     from eva.routes.nodes import add_node_routes
+    from eva.routes.ws import add_ws_routes
 
     add_node_routes(swagger)
+    add_ws_routes(app)
 
     return app

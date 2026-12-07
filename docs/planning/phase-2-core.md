@@ -19,6 +19,7 @@
 - In-memory хранилище кластера (`src/eva/storage.py`).
 - **Подтверждение регистрации администратором**: approve выдаёт `node_id`, reject фиксирует причину; повторное решение → 409.
 - **Аутентификация агентов**: bearer-токен выдаётся при одобрении и возвращается в ответе регистрации; `capabilities` и `telemetry` требуют `Authorization` (401/403).
+- **WebSocket-канал** `/ws/v1`: handshake с `credentials`, `accepted`/`rejected`, heartbeat `ping`/`pong`.
 - Узел создаётся при первом отчёте capabilities после одобрения.
 - Swagger UI на `/swagger` (OpenAPI 3.0).
 
@@ -29,7 +30,7 @@
 | Задача | Приоритет | Статус |
 |---|---|---|
 | Постоянное хранилище (вместо in-memory) | P2 | ⬜ |
-| WebSocket-канал `GET /ws/v1` (соединение, heartbeat, события) | P2 | ⬜ |
+| WebSocket-события и команды (шина событий, dispatch) | P2 | ⬜ |
 | Резервный Core + защита от split-brain | P3 | ⬜ |
 
 ## Проверка

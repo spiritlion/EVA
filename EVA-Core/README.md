@@ -11,6 +11,7 @@ EVA-Core — «мозг» кластера: принимает подключе�
 - **Статус регистрации**: `GET /api/v1/nodes/registration-requests/{request_id}`.
 - **Решение по регистрации (админ)**: `POST .../{request_id}/approve` (выдаёт `node_id`) и `POST .../{request_id}/reject` (фиксирует причину).
 - **Аутентификация агентов**: bearer-токен выдаётся при одобрении; `capabilities` и `telemetry` требуют `Authorization: Bearer`. Неверный токен → 401, чужой узел → 403.
+- **WebSocket-канал** `/ws/v1`: handshake с обязательными `credentials`, ответы `accepted`/`rejected`, heartbeat `ping`/`pong`.
 - **Информация об узле**: `GET /api/v1/nodes/{node_id}`.
 - **Capabilities**: `PUT /api/v1/nodes/{node_id}/capabilities` — обновление статичных возможностей узла.
 - **Telemetry**: `POST /api/v1/nodes/{node_id}/telemetry` — приём динамических показателей.
@@ -77,6 +78,7 @@ python -m venv .venv
 | `GET` | `/api/v1/nodes/{node_id}` | Информация об узле |
 | `PUT` | `/api/v1/nodes/{node_id}/capabilities` | Обновить возможности узла |
 | `POST` | `/api/v1/nodes/{node_id}/telemetry` | Отправить телеметрию узла |
+| `GET` | `/ws/v1` | WebSocket-канал агента (handshake, heartbeat) |
 
 ## Тесты
 

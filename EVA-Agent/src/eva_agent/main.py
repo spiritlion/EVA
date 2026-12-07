@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import socket
 import uuid
@@ -17,6 +18,7 @@ from eva_agent.client import (
 )
 from eva_agent.config import AgentConfig
 from eva_agent.metrics import collect_capabilities, collect_telemetry
+from eva_agent.ws import run_ws
 
 OK_STATUSES = (200, 201, 204)
 
@@ -123,26 +125,32 @@ async def _run() -> int:
             return 1
         print("EVA-Agent: capabilities отправлены.")
 
-        sequence = 1
-        while True:
-            telemetry = collect_telemetry(agent_id, sequence)
-            result = await submit_telemetry(
-                config, session, node_id, telemetry
-            )
-            if result["_http_status"] not in OK_STATUSES:
-                print(
-                    f"EVA-Agent: не удалось отправить telemetry "
-                    f"#{sequence} — {result}"
+        ws_task = asyncio.create_task(run_ws(config, session))
+        try:
+            sequence = 1
+            while True:
+                telemetry = collect_telemetry(agent_id, sequence)
+                result = await submit_telemetry(
+                    config, session, node_id, telemetry
                 )
-                return 1
-            print(
-                f"EVA-Agent: telemetry #{sequence} отправлена "
-                f"(CPU {telemetry['cpu']['usage_percent']}%)."
-            )
-            if config.telemetry_once:
-                break
-            await asyncio.sleep(config.telemetry_interval)
-            sequence += 1
+                if result["_http_status"] not in OK_STATUSES:
+                    print(
+                        f"EVA-Agent: не удалось отправить telemetry "
+                        f"#{sequence} — {result}"
+                    )
+                    return 1
+                print(
+                    f"EVA-Agent: telemetry #{sequence} отправлена "
+                    f"(CPU {telemetry['cpu']['usage_percent']}%)."
+                )
+                if config.telemetry_once:
+                    break
+                await asyncio.sleep(config.telemetry_interval)
+                sequence += 1
+        finally:
+            ws_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await ws_task
 
     return 0
 

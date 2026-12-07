@@ -22,6 +22,7 @@ from eva_agent.client import (
 )
 from eva_agent.config import AgentConfig
 from eva_agent.metrics import collect_capabilities, collect_telemetry
+from eva_agent.ws import handshake, ws_url
 
 AGENT_ID = "550e8400-e29b-41d4-a716-446655440001"
 NODE_ID = "550e8400-e29b-41d4-a716-4466554400aa"
@@ -113,6 +114,25 @@ class AgentCoreIntegrationTest(unittest.IsolatedAsyncioTestCase):
         result = await register(self.config, self.session)
         self.assertEqual(result["_http_status"], 202)
         self.assertEqual(result["status"], "pending_approval")
+
+    async def test_websocket_handshake_accepted(self) -> None:
+        async with self.session.ws_connect(ws_url(self.config)) as ws:
+            response = await handshake(self.config, ws)
+            self.assertEqual(
+                response["message_type"], "connection.accepted"
+            )
+            self.assertEqual(response["payload"]["node_id"], NODE_ID)
+
+    async def test_websocket_invalid_token_rejected(self) -> None:
+        bad = dataclasses.replace(
+            self.config, token="wrong-token-123456789"
+        )
+        async with self.session.ws_connect(ws_url(bad)) as ws:
+            response = await handshake(bad, ws)
+            self.assertEqual(
+                response["message_type"], "connection.rejected"
+            )
+            self.assertEqual(response["payload"]["code"], "AUTH_INVALID")
 
     async def test_approval_flow_grants_node_and_token(self) -> None:
         registration = await register(self.config, self.session)

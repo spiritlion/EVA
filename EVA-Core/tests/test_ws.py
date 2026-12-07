@@ -1,0 +1,118 @@
+"""Тесты WebSocket-канала EVA-Core."""
+
+import unittest
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from eva.app import REGISTRY_KEY, create_app
+from eva.config import Config
+
+AGENT_ID = "550e8400-e29b-41d4-a716-446655440001"
+NODE_ID = "550e8400-e29b-41d4-a716-4466554400aa"
+TOKEN = "ws-token-0123456789"
+NOW = "2026-12-01T10:00:00Z"
+
+
+def envelope(message_type, payload, message_id=None):
+    return {
+        "message_id": message_id or "550e8400-e29b-41d4-a716-446655440100",
+        "message_type": message_type,
+        "protocol_version": "1.0.0",
+        "correlation_id": None,
+        "occurred_at": NOW,
+        "payload": payload,
+    }
+
+
+def hello(token=TOKEN, agent_id=AGENT_ID, schema="bearer_token"):
+    credentials = {
+        "contract_version": "1.0.0",
+        "agent_id": agent_id,
+        "issued_at": NOW,
+        "schema": schema,
+    }
+    if schema == "bearer_token":
+        credentials["bearer_token"] = token
+    return envelope(
+        "connection.hello",
+        {
+            "agent_version": "0.1.0",
+            "last_acknowledged_sequence": 0,
+            "credentials": credentials,
+        },
+    )
+
+
+async def receive_type(ws, expected, max_messages=30):
+    """Читает сообщения до ожидаемого типа."""
+    for _ in range(max_messages):
+        message = await ws.receive_json(timeout=2)
+        if message.get("message_type") == expected:
+            return message
+    raise AssertionError(f"Did not receive {expected}")
+
+
+class WebSocketTest(unittest.IsolatedAsyncioTestCase):
+    """Проверка /ws/v1: handshake, auth, heartbeat."""
+
+    async def asyncSetUp(self) -> None:
+        app = create_app(Config(heartbeat_interval=0.05))
+        app[REGISTRY_KEY].register_token(TOKEN, AGENT_ID, NODE_ID)
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+
+    async def asyncTearDown(self) -> None:
+        await self.client.close()
+
+    async def test_hello_accepted(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            message = await receive_type(ws, "connection.accepted")
+            self.assertEqual(message["payload"]["node_id"], NODE_ID)
+            self.assertGreaterEqual(
+                message["payload"]["heartbeat_interval_seconds"], 5
+            )
+
+    async def test_invalid_token_rejected(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello(token="wrong-token-123456789"))
+            message = await receive_type(ws, "connection.rejected")
+            self.assertEqual(message["payload"]["code"], "AUTH_INVALID")
+
+    async def test_unsupported_scheme_rejected(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello(schema="auth_request"))
+            message = await receive_type(ws, "connection.rejected")
+            self.assertEqual(message["payload"]["code"], "UNSUPPORTED_AUTH")
+
+    async def test_expected_hello(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(envelope("heartbeat.ping", {"sent_at": NOW}))
+            message = await receive_type(ws, "connection.rejected")
+            self.assertEqual(message["payload"]["code"], "EXPECTED_HELLO")
+
+    async def test_core_sends_ping(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+            ping = await receive_type(ws, "heartbeat.ping")
+            self.assertIn("sent_at", ping["payload"])
+
+    async def test_agent_ping_gets_pong(self) -> None:
+        ping_id = "550e8400-e29b-41d4-a716-4466554401ff"
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+            await ws.send_json(
+                envelope(
+                    "heartbeat.ping",
+                    {"sent_at": NOW},
+                    message_id=ping_id,
+                )
+            )
+            pong = await receive_type(ws, "heartbeat.pong")
+            self.assertEqual(pong["payload"]["ping_message_id"], ping_id)
+
+
+if __name__ == "__main__":
+    unittest.main()

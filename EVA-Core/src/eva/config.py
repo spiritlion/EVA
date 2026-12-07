@@ -33,6 +33,11 @@ class Config:
     config_file: Path = field(
         default_factory=lambda: Path(__file__).resolve().parents[3] / CONFIG_FILENAME
     )
+    heartbeat_interval: float = field(
+        default_factory=lambda: float(
+            os.environ.get("EVA_HEARTBEAT_INTERVAL", "15")
+        )
+    )
 
     @classmethod
     def load(cls, config_file: Path | None = None) -> "Config":
