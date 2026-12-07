@@ -35,7 +35,7 @@ class AgentConfig:
         default_factory=lambda: os.environ.get("EVA_PLATFORM", "windows")
     )
     agent_version: str = field(
-        default_factory=lambda: os.environ.get("EVA_AGENT_VERSION", "0.1.0")
+        default_factory=lambda: os.environ.get("EVA_AGENT_VERSION", "0.1.0a1")
     )
     telemetry_interval: float = field(
         default_factory=lambda: float(

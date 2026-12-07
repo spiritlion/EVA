@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eva-agent"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "EVA Agent — представитель устройства в кластере EVA"
 requires-python = ">=3.13"
 dependencies = [

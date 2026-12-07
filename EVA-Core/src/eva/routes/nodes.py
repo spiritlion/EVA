@@ -123,6 +123,13 @@ async def handle_registration_request(request: web.Request) -> web.StreamRespons
         payload,
     )
 
+    print(
+        "EVA-Core: pending registration — "
+        f"request_id={payload['request_id']}, "
+        f"node_name={payload['node_name']}, "
+        f"agent_id={payload['agent_id']}"
+    )
+
     return web.json_response(response, status=202)
 
 

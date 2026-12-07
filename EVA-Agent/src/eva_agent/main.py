@@ -80,6 +80,15 @@ async def _run() -> int:
                     )
                     return 1
 
+                request_id = response.get("request_id")
+                if request_id:
+                    print(f"EVA-Agent: request_id — {request_id}")
+                    print(
+                        "EVA-Agent: одобрите узел на Core: "
+                        "POST /api/v1/nodes/registration-requests/"
+                        f"{request_id}/approve"
+                    )
+
                 if not config.wait_for_approval:
                     print(
                         "EVA-Agent: узел ожидает подтверждения "
@@ -91,7 +100,6 @@ async def _run() -> int:
                     )
                     return 0
 
-                request_id = response.get("request_id")
                 if not request_id:
                     print("EVA-Agent: Core не вернул request_id.")
                     return 1

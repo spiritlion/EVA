@@ -49,6 +49,8 @@ Core и Agent обмениваются сообщениями строго по 
 ## Документация
 
 - [`ROADMAP.md`](ROADMAP.md) — план разработки и статусы фаз.
+- [`CHANGELOG.md`](CHANGELOG.md) — история изменений и состав релиза.
+- [`docs/alpha-testing.md`](docs/alpha-testing.md) — проверка alpha на реальном оборудовании.
 - [`docs/planning/`](docs/planning/) — детальные планы по фазам.
 - [`EVA-Contracts/README.md`](EVA-Contracts/README.md) — хаб контрактов: каталог, события, версионирование, auth, протоколы.
 - [`EVA-Core/README.md`](EVA-Core/README.md) — Core: API и запуск.
