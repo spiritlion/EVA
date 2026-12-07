@@ -79,6 +79,25 @@ Response: `node-registration-response.schema.json` (status `rejected`, `reason`)
 
 Требует `Authorization: Bearer <token>`.
 
+### Execute Node Command
+
+`POST /api/v1/nodes/{node_id}/commands`
+
+Назначение: выполнить разрешённую команду на подключённом узле.
+Core отправляет `command.dispatch` по WebSocket и ждёт `command.result`/`command.failed`.
+
+Request: `node-command-request.schema.json`
+Response: `node-command-response.schema.json`
+
+Разрешённые команды (v1): `ping`, `get_telemetry`.
+
+Коды ошибок:
+
+- `404 NOT_FOUND` — узел не найден;
+- `502 COMMAND_FAILED` — команда завершилась ошибкой;
+- `503 UNAVAILABLE` — узел не подключён по WebSocket;
+- `504 COMMAND_TIMEOUT` — истёк таймаут.
+
 ## 5. Event Communication
 
 ### Get Events

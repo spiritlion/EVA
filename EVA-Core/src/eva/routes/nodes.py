@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import uuid
 from pathlib import Path
@@ -10,6 +11,11 @@ from aiohttp import web
 from aiohttp_swagger3 import SwaggerDocs
 
 from eva.app import CONFIG_KEY, REGISTRY_KEY
+from eva.routes.ws import (
+    COMMAND_BROKER_KEY,
+    EVENT_BUS_KEY,
+    send_message,
+)
 from eva.validation import validate_json
 
 
@@ -42,6 +48,10 @@ def add_node_routes(app: SwaggerDocs) -> None:
     app.add_post(
         "/api/v1/nodes/{node_id}/telemetry",
         handle_node_telemetry,
+    )
+    app.add_post(
+        "/api/v1/nodes/{node_id}/commands",
+        handle_node_command,
     )
 
 
@@ -564,6 +574,130 @@ async def handle_node_telemetry(request: web.Request) -> web.StreamResponse:
     node["last_seen_at"] = _now()
     registry.put_node(node)
     return web.Response(status=204)
+
+
+async def handle_node_command(request: web.Request) -> web.StreamResponse:
+    """Выполняет разрешённую команду на подключённом узле.
+
+    ---
+    tags: [nodes]
+    summary: Выполнить команду на узле
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CommandRequest'
+    responses:
+      '200':
+        description: Команда выполнена
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandResponse'
+      '404':
+        description: Узел не найден
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '502':
+        description: Команда завершилась ошибкой
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '503':
+        description: Узел не подключён
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+      '504':
+        description: Истёк таймаут команды
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorResponse'
+    """
+    config = request.app[CONFIG_KEY]
+    node_id = request.match_info["node_id"]
+
+    if request.app[REGISTRY_KEY].get_node(node_id) is None:
+        return _error_response("NOT_FOUND", "Node not found.", 404)
+
+    body, error = await _handle_body_submission(
+        request,
+        config.command_request_schema_path,
+    )
+    if error is not None:
+        return error
+
+    ws = request.app[EVENT_BUS_KEY].node_ws(node_id)
+    if ws is None:
+        return _error_response(
+            "UNAVAILABLE", "Node is not connected.", 503
+        )
+
+    broker = request.app[COMMAND_BROKER_KEY]
+    command_id = str(uuid.uuid4())
+    future = broker.create(command_id)
+    timeout = int(body["timeout_seconds"])
+
+    sent = await send_message(
+        ws,
+        "command.dispatch",
+        {
+            "command_id": command_id,
+            "command_name": body["command_name"],
+            "parameters": body["parameters"],
+            "timeout_seconds": timeout,
+        },
+    )
+    if not sent:
+        broker.cancel(command_id)
+        return _error_response(
+            "UNAVAILABLE", "Failed to send command.", 503
+        )
+
+    try:
+        kind, payload = await asyncio.wait_for(
+            future, timeout=timeout + 2
+        )
+    except asyncio.TimeoutError:
+        broker.cancel(command_id)
+        return _error_response(
+            "COMMAND_TIMEOUT", "Command timed out.", 504
+        )
+    except asyncio.CancelledError:
+        broker.cancel(command_id)
+        raise
+
+    if kind == "command.result":
+        return web.json_response(
+            {
+                "contract_version": "1.0.0",
+                "command_id": command_id,
+                "completed_at": payload.get("completed_at", _now()),
+                "result": payload.get("result") or {},
+            },
+            status=200,
+        )
+
+    error_body = payload.get("error") or {}
+    return _error_response(
+        "COMMAND_FAILED",
+        str(error_body.get("message", "Command failed.")),
+        502,
+        details={"command_id": command_id, "error": error_body},
+    )
 
 
 def _now() -> str:

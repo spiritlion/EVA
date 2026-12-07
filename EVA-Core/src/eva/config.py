@@ -96,6 +96,11 @@ class Config:
         """Путь к схеме телеметрии узла (telemetry.schema.json)."""
         return self._node_schema("telemetry.schema.json")
 
+    @property
+    def command_request_schema_path(self) -> Path:
+        """Путь к схеме запроса команды узла (command/request.schema.json)."""
+        return self._node_schema("command/request.schema.json")
+
 
 def _ensure_config_file(path: Path) -> None:
     """Создаёт eva.toml с дефолтами, если файла ещё нет."""

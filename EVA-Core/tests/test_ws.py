@@ -1,5 +1,6 @@
 """Тесты WebSocket-канала EVA-Core."""
 
+import asyncio
 import unittest
 
 from aiohttp.test_utils import TestClient, TestServer
@@ -12,6 +13,24 @@ NODE_ID = "550e8400-e29b-41d4-a716-4466554400aa"
 TOKEN = "ws-token-0123456789"
 NOW = "2026-12-01T10:00:00Z"
 EVENT_ID = "550e8400-e29b-41d4-a716-4466554401aa"
+
+SEED_NODE = {
+    "contract_version": "1.0.0",
+    "node_id": NODE_ID,
+    "agent_id": AGENT_ID,
+    "node_name": "ws-node",
+    "status": "online",
+    "registered_at": NOW,
+}
+
+
+def command_request(name="ping", timeout_seconds=5):
+    return {
+        "contract_version": "1.0.0",
+        "command_name": name,
+        "parameters": {},
+        "timeout_seconds": timeout_seconds,
+    }
 
 
 def envelope(message_type, payload, message_id=None):
@@ -79,6 +98,7 @@ class WebSocketTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         app = create_app(Config(heartbeat_interval=0.05))
+        app[REGISTRY_KEY].put_node(dict(SEED_NODE))
         app[REGISTRY_KEY].register_token(TOKEN, AGENT_ID, NODE_ID)
         self.client = TestClient(TestServer(app))
         await self.client.start_server()
@@ -176,6 +196,98 @@ class WebSocketTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 received["payload"]["event"]["event_id"], EVENT_ID
             )
+
+    async def test_command_roundtrip(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+
+            http_task = asyncio.create_task(
+                self.client.post(
+                    f"/api/v1/nodes/{NODE_ID}/commands",
+                    json=command_request(),
+                )
+            )
+            dispatch = await receive_type(ws, "command.dispatch")
+            command_id = dispatch["payload"]["command_id"]
+            self.assertEqual(dispatch["payload"]["command_name"], "ping")
+
+            await ws.send_json(
+                envelope(
+                    "command.result",
+                    {
+                        "command_id": command_id,
+                        "completed_at": NOW,
+                        "result": {"message": "pong"},
+                    },
+                )
+            )
+            response = await http_task
+            self.assertEqual(response.status, 200)
+            body = await response.json()
+            self.assertEqual(body["command_id"], command_id)
+            self.assertEqual(body["result"]["message"], "pong")
+
+    async def test_command_node_not_connected(self) -> None:
+        response = await self.client.post(
+            f"/api/v1/nodes/{NODE_ID}/commands",
+            json=command_request(),
+        )
+        self.assertEqual(response.status, 503)
+        self.assertEqual((await response.json())["code"], "UNAVAILABLE")
+
+    async def test_command_unknown_node(self) -> None:
+        response = await self.client.post(
+            "/api/v1/nodes/00000000-0000-0000-0000-000000000000/commands",
+            json=command_request(),
+        )
+        self.assertEqual(response.status, 404)
+
+    async def test_command_failed(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+
+            http_task = asyncio.create_task(
+                self.client.post(
+                    f"/api/v1/nodes/{NODE_ID}/commands",
+                    json=command_request("unknown"),
+                )
+            )
+            dispatch = await receive_type(ws, "command.dispatch")
+            command_id = dispatch["payload"]["command_id"]
+
+            await ws.send_json(
+                envelope(
+                    "command.failed",
+                    {
+                        "command_id": command_id,
+                        "error": {
+                            "contract_version": "1.0.0",
+                            "code": "UNSUPPORTED_COMMAND",
+                            "message": "not allowed",
+                            "retryable": False,
+                            "occurred_at": NOW,
+                        },
+                    },
+                )
+            )
+            response = await http_task
+            self.assertEqual(response.status, 502)
+            self.assertEqual(
+                (await response.json())["code"], "COMMAND_FAILED"
+            )
+
+    async def test_command_timeout(self) -> None:
+        async with self.client.ws_connect("/ws/v1") as ws:
+            await ws.send_json(hello())
+            await receive_type(ws, "connection.accepted")
+
+            response = await self.client.post(
+                f"/api/v1/nodes/{NODE_ID}/commands",
+                json=command_request(timeout_seconds=1),
+            )
+            self.assertEqual(response.status, 504)
 
 
 if __name__ == "__main__":

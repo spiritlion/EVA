@@ -20,6 +20,7 @@
 - **Подтверждение регистрации администратором**: approve выдаёт `node_id`, reject фиксирует причину; повторное решение → 409.
 - **Аутентификация агентов**: bearer-токен выдаётся при одобрении и возвращается в ответе регистрации; `capabilities` и `telemetry` требуют `Authorization` (401/403).
 - **WebSocket-канал** `/ws/v1`: handshake с `credentials`, `accepted`/`rejected`, heartbeat `ping`/`pong`.
+- **Команды узла**: `POST /nodes/{id}/commands` → `command.dispatch` по WS, ожидание `result`/`failed` (502/503/504).
 - Узел создаётся при первом отчёте capabilities после одобрения.
 - Swagger UI на `/swagger` (OpenAPI 3.0).
 
@@ -30,7 +31,6 @@
 | Задача | Приоритет | Статус |
 |---|---|---|
 | Постоянное хранилище (вместо in-memory) | P2 | ⬜ |
-| WebSocket-команды (dispatch/result) | P2 | ⬜ |
 | Резервный Core + защита от split-brain | P3 | ⬜ |
 
 ## Проверка

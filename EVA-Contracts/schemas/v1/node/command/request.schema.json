@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:eva:contracts:v1:node-command-request",
+  "title": "Node Command Request",
+  "description": "Request to execute a whitelisted command on a node.",
+  "type": "object",
+
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+
+    "command_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+
+    "parameters": {
+      "type": "object"
+    },
+
+    "timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300
+    }
+  },
+
+  "required": [
+    "contract_version",
+    "command_name",
+    "parameters",
+    "timeout_seconds"
+  ],
+
+  "additionalProperties": false
+}

@@ -30,17 +30,30 @@ class EventBus:
         self._events: deque[dict] = deque(maxlen=max_events)
         self._sequence = 0
         self._clients: dict[str, web.WebSocketResponse] = {}
+        self._client_nodes: dict[str, str] = {}
+        self._nodes: dict[str, web.WebSocketResponse] = {}
         self._lock = asyncio.Lock()
 
     def register(
         self,
         client_id: str,
         ws: web.WebSocketResponse,
+        node_id: str | None = None,
     ) -> None:
         self._clients[client_id] = ws
+        if node_id:
+            self._client_nodes[client_id] = node_id
+            self._nodes[node_id] = ws
 
     def unregister(self, client_id: str) -> None:
-        self._clients.pop(client_id, None)
+        ws = self._clients.pop(client_id, None)
+        node_id = self._client_nodes.pop(client_id, None)
+        if node_id and self._nodes.get(node_id) is ws:
+            self._nodes.pop(node_id, None)
+
+    def node_ws(self, node_id: str) -> web.WebSocketResponse | None:
+        """Возвращает активное соединение узла или None."""
+        return self._nodes.get(node_id)
 
     async def publish(
         self,
@@ -75,9 +88,42 @@ class EventBus:
 EVENT_BUS_KEY: web.AppKey[EventBus] = web.AppKey("eva.events", EventBus)
 
 
+class CommandBroker:
+    """Ожидание ответов агента на command.dispatch."""
+
+    def __init__(self) -> None:
+        self._pending: dict[str, asyncio.Future] = {}
+
+    def create(self, command_id: str) -> asyncio.Future:
+        future = asyncio.get_running_loop().create_future()
+        self._pending[command_id] = future
+        return future
+
+    def resolve(
+        self,
+        command_id: str,
+        kind: str,
+        payload: dict,
+    ) -> None:
+        future = self._pending.pop(command_id, None)
+        if future is not None and not future.done():
+            future.set_result((kind, payload))
+
+    def cancel(self, command_id: str) -> None:
+        future = self._pending.pop(command_id, None)
+        if future is not None and not future.done():
+            future.cancel()
+
+
+COMMAND_BROKER_KEY: web.AppKey[CommandBroker] = web.AppKey(
+    "eva.commands", CommandBroker
+)
+
+
 def add_ws_routes(app: web.Application) -> None:
-    """Регистрирует WebSocket-маршрут /ws/v1 и шину событий."""
+    """Регистрирует WebSocket-маршрут /ws/v1, шину событий и брокер команд."""
     app[EVENT_BUS_KEY] = EventBus()
+    app[COMMAND_BROKER_KEY] = CommandBroker()
     app.router.add_get("/ws/v1", handle_ws)
 
 
@@ -108,6 +154,15 @@ async def _safe_send(
         return True
     except (ConnectionResetError, RuntimeError):
         return False
+
+
+async def send_message(
+    ws: web.WebSocketResponse,
+    message_type: str,
+    payload: dict,
+) -> bool:
+    """Отправляет сообщение по контракту (обёртка над _safe_send)."""
+    return await _safe_send(ws, message_type, payload)
 
 
 async def _reject(
@@ -183,14 +238,15 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
     )
 
     bus = request.app[EVENT_BUS_KEY]
+    broker = request.app[COMMAND_BROKER_KEY]
     client_id = uuid.uuid4().hex
-    bus.register(client_id, ws)
+    bus.register(client_id, ws, owner["node_id"])
 
     ping_task = asyncio.create_task(_ping_loop(ws, interval))
     try:
         async for msg in ws:
             if msg.type == WSMsgType.TEXT:
-                await _handle_text(ws, msg.data, bus, client_id)
+                await _handle_text(ws, msg.data, bus, broker, client_id)
             elif msg.type == WSMsgType.ERROR:
                 break
     finally:
@@ -219,6 +275,7 @@ async def _handle_text(
     ws: web.WebSocketResponse,
     raw: str,
     bus: EventBus,
+    broker: CommandBroker,
     client_id: str,
 ) -> None:
     """Обрабатывает входящее сообщение после handshake."""
@@ -258,5 +315,10 @@ async def _handle_text(
             after = 0
         for event in bus.replay_after(after):
             await _safe_send(ws, "event.publish", {"event": event})
+    elif message_type in ("command.result", "command.failed"):
+        payload = data.get("payload") or {}
+        command_id = payload.get("command_id")
+        if isinstance(command_id, str):
+            broker.resolve(command_id, message_type, payload)
     elif message_type == "connection.close":
         await ws.close()

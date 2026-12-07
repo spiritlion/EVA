@@ -50,6 +50,7 @@
 | Сообщение | Статус | Приоритет |
 |---|---|---|
 | dispatch / accepted / result / failed | ✅ `schemas/v1/websocket/commands/command.schema.json` | P1 |
+| HTTP-диспетчеризация команд (`POST /nodes/{id}/commands`) | ✅ `schemas/v1/node/command/*` | P1 |
 | Прогресс выполнения (`command.progress`) | ❌ | P2 |
 | Отмена команды (`command.cancel`) | ❌ | P2 |
 

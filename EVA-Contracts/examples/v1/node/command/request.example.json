@@ -1,0 +1,6 @@
+{
+  "contract_version": "1.0.0",
+  "command_name": "ping",
+  "parameters": {},
+  "timeout_seconds": 10
+}

@@ -228,3 +228,35 @@ components:
           $ref: '#/components/schemas/Capabilities'
         telemetry:
           $ref: '#/components/schemas/Telemetry'
+
+    CommandRequest:
+      type: object
+      required: [contract_version, command_name, parameters, timeout_seconds]
+      properties:
+        contract_version:
+          type: string
+        command_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        parameters:
+          type: object
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 300
+
+    CommandResponse:
+      type: object
+      required: [contract_version, command_id, completed_at, result]
+      properties:
+        contract_version:
+          type: string
+        command_id:
+          type: string
+          format: uuid
+        completed_at:
+          type: string
+          format: date-time
+        result:
+          type: object

@@ -10,8 +10,10 @@ from datetime import datetime, timezone
 import aiohttp
 
 from eva_agent.config import AgentConfig
+from eva_agent.metrics import collect_telemetry
 
 PROTOCOL_VERSION = "1.0.0"
+ALLOWED_COMMANDS = ("ping", "get_telemetry")
 
 
 def ws_url(config: AgentConfig) -> str:
@@ -120,7 +122,7 @@ async def run_ws(
 
             async for message in ws:
                 if message.type == aiohttp.WSMsgType.TEXT:
-                    await _handle_message(ws, message.data, state)
+                    await _handle_message(ws, message.data, state, config)
                 elif message.type in (
                     aiohttp.WSMsgType.CLOSED,
                     aiohttp.WSMsgType.ERROR,
@@ -161,6 +163,7 @@ async def _handle_message(
     ws: aiohttp.ClientWebSocketResponse,
     raw: str,
     state: dict,
+    config: AgentConfig,
 ) -> None:
     """Обрабатывает входящие сообщения после handshake."""
     try:
@@ -194,5 +197,88 @@ async def _handle_message(
                     },
                 )
             )
+    elif message_type == "command.dispatch":
+        await _handle_command(
+            ws, data.get("payload") or {}, state, config
+        )
     elif message_type == "connection.close":
         await ws.close()
+
+
+def _execute_command(
+    name: str,
+    parameters: dict,
+    config: AgentConfig,
+    state: dict,
+) -> tuple[dict | None, dict | None]:
+    """Выполняет команду из белого списка.
+
+    Возвращает (result, None) либо (None, error в формате error.schema).
+    """
+    if name == "ping":
+        return {"message": "pong"}, None
+
+    if name == "get_telemetry":
+        state["telemetry_sequence"] = (
+            state.get("telemetry_sequence", 0) + 1
+        )
+        return (
+            collect_telemetry(
+                config.agent_id, state["telemetry_sequence"]
+            ),
+            None,
+        )
+
+    return None, {
+        "contract_version": "1.0.0",
+        "code": "UNSUPPORTED_COMMAND",
+        "message": f"Command '{name}' is not allowed.",
+        "retryable": False,
+        "occurred_at": _now(),
+    }
+
+
+async def _handle_command(
+    ws: aiohttp.ClientWebSocketResponse,
+    payload: dict,
+    state: dict,
+    config: AgentConfig,
+) -> None:
+    """Обрабатывает command.dispatch: accepted → result/failed."""
+    command_id = payload.get("command_id")
+    if not isinstance(command_id, str):
+        return
+
+    await ws.send_json(
+        _envelope(
+            "command.accepted",
+            {"command_id": command_id, "accepted_at": _now()},
+        )
+    )
+
+    result, error = _execute_command(
+        str(payload.get("command_name", "")),
+        payload.get("parameters") or {},
+        config,
+        state,
+    )
+
+    if error is not None:
+        await ws.send_json(
+            _envelope(
+                "command.failed",
+                {"command_id": command_id, "error": error},
+            )
+        )
+        return
+
+    await ws.send_json(
+        _envelope(
+            "command.result",
+            {
+                "command_id": command_id,
+                "completed_at": _now(),
+                "result": result,
+            },
+        )
+    )
